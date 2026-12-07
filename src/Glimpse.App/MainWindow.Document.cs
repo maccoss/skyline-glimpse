@@ -95,6 +95,7 @@ public partial class MainWindow
             DocumentText.ToolTip = model.DocumentPath;
             App.WriteLog($"Document read in {clock.Elapsed.TotalSeconds:0.0} s: {DocumentText.Text}");
             UpdateDocumentControls();
+            _ = ClassifyMsmsAsync();   // with the document's MS/MS tolerance
             StartSelectionPolling(skyline);
         }
         catch (Exception ex)

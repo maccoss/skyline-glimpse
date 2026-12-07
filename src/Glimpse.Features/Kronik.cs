@@ -53,9 +53,12 @@ public static class Kronik
     /// <param name="settings">Linking tolerances.</param>
     /// <param name="scanWindows">Optional m/z range each scan covers (SIM/boxcar); a scan whose range
     /// misses a feature is skipped without counting as a gap. Null, or a range with Upper 0, covers all.</param>
+    /// <param name="tolerance">Optional largest difference (Da) between a seed of this mass and what links to it, in
+    /// place of <see cref="KronikSettings.PpmTolerance"/>: used to link fragment peaks with the tolerance they were
+    /// matched with (Th for an ion trap).</param>
     public static KronikResult Link(
         IReadOnlyList<IReadOnlyList<EnvelopeKey>> scans, KronikSettings settings,
-        IReadOnlyList<(double Lower, double Upper)>? scanWindows = null)
+        IReadOnlyList<(double Lower, double Upper)>? scanWindows = null, Func<double, double>? tolerance = null)
     {
         var n = scans.Count;
         var featureOf = new int[n][];
@@ -98,9 +101,9 @@ public static class Kronik
             if (used[scan][index])
                 continue;
             var seed = scans[scan][index];
-            var tolerance = seed.MonoMass * settings.PpmTolerance / 1e6;
-            var mzLow = MzOf(seed.MonoMass - tolerance, seed.Charge);
-            var mzHigh = MzOf(seed.MonoMass + tolerance, seed.Charge);
+            var within = tolerance?.Invoke(seed.MonoMass) ?? seed.MonoMass * settings.PpmTolerance / 1e6;
+            var mzLow = MzOf(seed.MonoMass - within, seed.Charge);
+            var mzHigh = MzOf(seed.MonoMass + within, seed.Charge);
             matched.Clear();
             var first = scan;
             var last = scan;
@@ -112,7 +115,7 @@ public static class Kronik
                     if (scanWindows is not null && scanWindows[s].Upper > 0
                         && (mzHigh < scanWindows[s].Lower || mzLow > scanWindows[s].Upper))
                         continue;
-                    var hit = BestMatch(scans[s], byMass[s], masses[s], used[s], seed, tolerance);
+                    var hit = BestMatch(scans[s], byMass[s], masses[s], used[s], seed, within);
                     if (hit < 0)
                     {
                         gap++;

@@ -31,6 +31,14 @@ One-sentence summary of the release (written at release time).
   stacked or side by side. A feature is assigned when the document claims the base peak of its most intense
   envelope, the spectrum view's test applied at the feature's apex. Searches read back from `.hk` files are
   assigned too: the document pass now records the m/z of each peak it claims.
+- **Glycopeptide and phosphate-loss MS/MS spectra.** Glimpse flags MS/MS spectra that are likely
+  glycopeptides by GlyCounter's oxonium ions and rules (Riley lab), and spectra whose precursor (in the MS1
+  scan before, left in the spectrum, or selected by DDA) loses H3PO4 as one of its most intense peaks. As
+  for MS1 envelopes, a fragment counts only when Kronik links it across the spectra of its isolation window
+  (2 of 3 by default). The Chromatogram tab's **Glyco** and **-H3PO4** checkboxes mark the flagged spectra,
+  the Scans list steps through them, and the spectrum labels the oxonium ions and the loss peak. Peaks are
+  matched with the document's MS/MS tolerance (15 ppm without a document); Settings > Glyco and phospho
+  holds the rules, including fragment persistence.
 
 ## Bug Fixes
 

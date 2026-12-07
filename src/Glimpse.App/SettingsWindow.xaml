@@ -126,6 +126,75 @@
                     </StackPanel>
                 </StackPanel>
             </TabItem>
+            <TabItem Header="Glyco and phospho">
+                <StackPanel Margin="8" Grid.IsSharedSizeScope="True">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                        While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum. A spectrum is a likely
+                        glycopeptide when it has enough of GlyCounter's oxonium ions among its most intense peaks, and they make up
+                        enough of its TIC (Riley lab; ETD needs half the ions and 5% of the TIC, and looks twice as deep). Its
+                        H3PO4 loss is looked for from each precursor in its isolation window: an envelope in the MS1 scan before,
+                        one left unfragmented in the spectrum itself, or the precursor DDA selected. Peaks are matched with the
+                        document's MS/MS tolerance, or 15 ppm without a document.
+                    </TextBlock>
+                    <CheckBox x:Name="AllOxoniumCheck" Content="Look for all 60 oxonium ions (else GlyCounter's 17 common ones)"
+                              ToolTip="GlyCounter's full positive-mode list: HexNAc, Hex, Man-P, sialic acid, fucose and oligosaccharide ions. Its rule then asks for 8 ions (5 with Hex)." />
+                    <TextBlock Text="Oxonium ions" Margin="0,12,0,4" FontWeight="SemiBold" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MsmsLabel" />
+                            <ColumnDefinition Width="70" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Ions needed (0 for GlyCounter's rule, up to 60)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="MinOxoniumBox" Margin="0,3"
+                                 ToolTip="GlyCounter's rule: 4 ions when fewer than 6 are looked for, half of up to 15, else 8; 5 when Hex (163) is found and the rule asks for more. ETD needs half." />
+                        <TextBlock Grid.Row="1" Text="Least fraction of the TIC (0 to 1)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="OxoniumFractionBox" Margin="0,3"
+                                 ToolTip="The oxonium ions found must make up this fraction of the spectrum's TIC (GlyCounter: 0.20 for HCD; 0.05 for ETD). Hex lowers it by 0.05." />
+                        <TextBlock Grid.Row="2" Text="Among the most intense peaks (1 to 25)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="OxoniumDepthBox" Margin="0,3"
+                                 ToolTip="An oxonium ion counts toward those needed only among this many of the most intense peaks (GlyCounter: 25; twice for ETD)." />
+                    </Grid>
+                    <TextBlock Text="Phosphate loss" Margin="0,12,0,4" FontWeight="SemiBold" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MsmsLabel" />
+                            <ColumnDefinition Width="70" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Flag when among the most intense peaks (1 to 50)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Column="1" x:Name="PhosphoRankBox" Margin="0,3"
+                                 ToolTip="A peak at the precursor's m/z less H3PO4/z (-49.0 at 2+, -32.7 at 3+) flags the spectrum when it is at least this intense a peak." />
+                    </Grid>
+                    <TextBlock Text="Fragment persistence (Kronik)" Margin="0,12,0,4" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,4">
+                        As MS1 envelopes are, the kept peaks of each isolation window's spectra are linked across time by Kronik
+                        within the MS/MS tolerance. An oxonium ion or loss peak counts only when it persists. DDA spectra, whose
+                        windows do not repeat, are judged alone.
+                    </TextBlock>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="MsmsLabel" />
+                            <ColumnDefinition Width="70" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="Missed spectra allowed in a row (0 to 5)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="FragmentGapBox" Margin="0,3"
+                                 ToolTip="A fragment keeps persisting past this many spectra of its window in a row without it (Glimpse: 1, so 2 of 3 spectra in a row)." />
+                        <TextBlock Grid.Row="1" Text="Fewest spectra a fragment is in (1 to 20)" VerticalAlignment="Center" Margin="0,3,12,3" />
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="FragmentMinScansBox" Margin="0,3"
+                                 ToolTip="A fragment found in fewer of its window's spectra than this does not count (Glimpse: 2; 1 counts every peak)." />
+                    </Grid>
+                    <TextBlock Text="Changing these classifies the open file's spectra again, without reading it."
+                               TextWrapping="Wrap" Margin="0,10,0,0" FontStyle="Italic" />
+                </StackPanel>
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

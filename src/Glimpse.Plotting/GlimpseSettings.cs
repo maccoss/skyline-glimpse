@@ -133,8 +133,32 @@ public sealed record GlimpseSettings
     /// <summary>Kronik: the fewest scans an envelope must be found in to be peptide-like. Glimpse's default is 2 (Kronik's is 3).</summary>
     public int KronikMinScans { get; init; } = 2;
 
+    /// <summary>Glyco MS/MS: look for all 60 of GlyCounter's oxonium ions, not only its 17 common ones.</summary>
+    public bool MsmsAllOxoniumIons { get; init; }
+
+    /// <summary>Glyco MS/MS: oxonium ions a likely glycopeptide needs among its most intense peaks; 0 for GlyCounter's rule.</summary>
+    public int MsmsMinOxoniumIons { get; init; }
+
+    /// <summary>Glyco MS/MS: the least fraction of the spectrum's TIC its oxonium ions make up (GlyCounter: 0.20 for HCD).</summary>
+    public double MsmsMinOxoniumFraction { get; init; } = 0.20;
+
+    /// <summary>Glyco MS/MS: oxonium ions count only among this many of the most intense peaks (GlyCounter: 25; twice for ETD).</summary>
+    public int MsmsOxoniumDepth { get; init; } = 25;
+
+    /// <summary>-H3PO4: the loss is flagged when its peak is among this many of the most intense peaks.</summary>
+    public int MsmsPhosphoMaxRank { get; init; } = 10;
+
+    /// <summary>MS/MS fragments: the fewest spectra of an isolation window a peak must be linked across (Kronik) to count.</summary>
+    public int MsmsFragmentMinScans { get; init; } = 2;
+
+    /// <summary>MS/MS fragments: spectra in a row of a window that may miss a peak before it stops persisting.</summary>
+    public int MsmsFragmentGapTolerance { get; init; } = 1;
+
     /// <summary>Ranges the search settings are kept in.</summary>
     public const int MaxHardklorCharge = 10, MaxDepth = 10, MaxGapTolerance = 5, MaxMinScans = 20;
+
+    /// <summary>Ranges the MS/MS flag settings are kept in (50 peaks of each spectrum are kept; ETD looks twice as deep).</summary>
+    public const int MaxOxoniumIons = 60, MaxOxoniumDepth = 25, MaxPhosphoRank = 50;
 
     public const double MinIdotP = 0.5, MaxIdotP = 0.99;
 
@@ -207,6 +231,12 @@ public sealed record GlimpseSettings
         KronikPpmTolerance = double.IsFinite(KronikPpmTolerance) ? Math.Clamp(KronikPpmTolerance, MinPpm, MaxPpm) : 10,
         KronikGapTolerance = Math.Clamp(KronikGapTolerance, 0, MaxGapTolerance),
         KronikMinScans = Math.Clamp(KronikMinScans, 1, MaxMinScans),
+        MsmsMinOxoniumIons = Math.Clamp(MsmsMinOxoniumIons, 0, MaxOxoniumIons),
+        MsmsMinOxoniumFraction = double.IsFinite(MsmsMinOxoniumFraction) ? Math.Clamp(MsmsMinOxoniumFraction, 0, 1) : 0.20,
+        MsmsOxoniumDepth = Math.Clamp(MsmsOxoniumDepth, 1, MaxOxoniumDepth),
+        MsmsPhosphoMaxRank = Math.Clamp(MsmsPhosphoMaxRank, 1, MaxPhosphoRank),
+        MsmsFragmentMinScans = Math.Clamp(MsmsFragmentMinScans, 1, MaxMinScans),
+        MsmsFragmentGapTolerance = Math.Clamp(MsmsFragmentGapTolerance, 0, MaxGapTolerance),
         IonCalibration = IonCalibration is null
             ? IonCalibrationTable.Published
             : IonCalibration.Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Instrument) && double.IsFinite(e.Alpha) && e.Alpha > 0)
