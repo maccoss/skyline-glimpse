@@ -134,12 +134,15 @@ public partial class MainWindow : Window
                 PlotClicks.MatchDisplayScale(plot);
         };
         _skyline = SkylineConnection.FromArguments(App.LaunchArgs);
+        InitStandalone();
         if (_skyline is not null)
             await ConnectToSkylineAsync(_skyline);
 
-        // A data file passed on the command line (standalone use) opens straight away.
-        var file = App.LaunchArgs.FirstOrDefault(File.Exists);
-        if (file is not null)
+        // A data file or .sky passed on the command line (standalone use) opens straight away.
+        var file = App.LaunchArgs.FirstOrDefault(a => File.Exists(a) || Directory.Exists(a));
+        if (file is not null && string.Equals(Path.GetExtension(file), ".sky", StringComparison.OrdinalIgnoreCase))
+            await OpenSkyFileAsync(file);
+        else if (file is not null)
             await OpenFileAsync(file);
     }
 
@@ -147,8 +150,9 @@ public partial class MainWindow : Window
     {
         string? documentPath = null;
         // Skyline's tool service answers one request at a time, so a Skyline busy with a long report,
-        // an import or another tool times a connection out. Keep trying for a while, and say so.
-        var deadline = DateTime.UtcNow.AddMinutes(10);
+        // an import or another tool times a connection out. Keep trying for a while, and say so: but not for
+        // an advertised Skyline found without being asked for, which may have closed since.
+        var deadline = skyline.IsAdvertised ? DateTime.UtcNow : DateTime.UtcNow.AddMinutes(10);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -170,8 +174,9 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _skyline = null;
+                UpdateDocumentControls();
                 SkylineText.Text = "Not connected to Skyline";
-                DocumentText.Text = "Could not connect to Skyline. Open a data file to browse it on its own.";
+                DocumentText.Text = "Could not connect to Skyline. Open a data file to browse it on its own, or Open document... to read a .sky file.";
                 App.WriteLog("Skyline connection failed: " + ex.Message);
                 return;
             }
@@ -182,6 +187,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _loadCts?.Cancel();
+        _skyCts?.Cancel();
         _run?.Dispose();
     }
 

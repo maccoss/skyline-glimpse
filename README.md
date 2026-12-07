@@ -252,9 +252,32 @@ Requires Skyline-daily, the .NET 10.0 Desktop Runtime, and Windows 10 version 20
 
 Glimpse connects to the document it was launched from and opens the replicate Skyline is showing.
 Every data file imported into the document is listed under *File* (grayed when it is not on disk),
-so any replicate is one pick away. Glimpse also runs on its own: `SkylineGlimpse.exe <data file>`, or Open file... in the window.
+so any replicate is one pick away.
 
 Glimpse reads Thermo `.raw`, mzML and mzXML for now (see [Vendor readers](#vendor-readers)).
+
+### Without Skyline: the Start Menu
+
+Glimpse also runs on its own, the way Skyline-PRISM does. Install the tool in Skyline once (above),
+start it from the Tools menu, and click **Add to Start Menu** at the right of the toolbar. From then on
+*Start > MacCoss Lab, UW > Skyline Glimpse* opens Glimpse with no Skyline running. A Skyline tool zip
+has no install step of its own, and Skyline keeps its tools in its program folder, which moves with
+every Skyline update; Glimpse points the shortcut at the new folder each time it starts from the Tools
+menu, so the shortcut survives updates.
+
+Started that way (or as `SkylineGlimpse.exe <data file or .sky>`):
+
+- **Open file...** browses a data file on its own: chromatograms, heatmaps and spectra, with its
+  [peptide-like](#peptide-like-signal) isotope envelopes labeled by monoisotopic m/z and charge.
+  What needs a document (XICs, assigned signal, document labels, Follow Skyline) is grayed, and its
+  tooltip says why.
+- **Open document...** opens a Skyline document (`.sky`). Glimpse runs the installed Skyline-daily (or
+  Skyline) in the background, with no window, the way `SkylineRunner.exe` does, to export the same
+  reports the Tools menu path reads: the document comes out exactly as Skyline sees it, peaks and all.
+  One Skyline start exports all three reports (2.5 s for an 87-replicate document), then Glimpse opens
+  the document's first result file found on disk. It adds its reports (*Glimpse Files*, *Glimpse
+  Transitions*, *Glimpse Peaks*) to Skyline's report list and never saves the document. There is no
+  Skyline window to follow, so Follow Skyline stays off.
 
 ## Build
 
@@ -295,7 +318,8 @@ downloaded into the cache once and checked against its recorded size and SHA-256
   without doing anything.
 
 `GLIMPSE_BIG_RAW=<path to a .raw>` (optionally `GLIMPSE_BIG_RAW_MAX=<spectra>`) also times a pass over a
-run of your own.
+run of your own. `GLIMPSE_TEST_SKY=<path to a .sky with results>` reads that document with the installed
+Skyline, as Open document... does (it never saves it).
 
 ### Continuous integration
 
@@ -339,7 +363,7 @@ project.
 | `src/Glimpse.Library` | BiblioSpec `.blib` reader |
 | `src/Glimpse.Plotting` | ScottPlot plottables (spectrum sticks, many-trace XICs) and the figure style |
 | `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz-sharp |
-| `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`) |
+| `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`); reading a closed `.sky` with the installed Skyline; the Start Menu shortcut |
 | `src/Glimpse.App` | WPF window and tool-inf manifest |
 | `tests/Glimpse.Tests` | xUnit, using pwiz's Thermo test files and a fake Skyline that speaks its pipe protocol |
 | `docs/logo` | The icon and logo drawings (SVG); `pwsh build/make-icon.ps1` renders them into `glimpse.ico` and the README logo |

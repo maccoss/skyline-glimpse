@@ -16,6 +16,8 @@ signal assignment. See README.md for the feature list and layout.
   0.5 ms a row (36 s on a 69,000-precursor document). Build locators with `SkylineLocators` from the name
   columns. Export reports as `.parquet` (3.5 s against 12 s for CSV) and read them with
   `SkylineDocumentLoader.ReadReport`, which falls back to CSV for an older Skyline.
+  A closed .sky (Open document...) is read by `SkyFileLoader` driving the installed Skyline headlessly; its
+  `.skyr` property paths must give the same column names as `DocumentModelBuilder`'s JSON report columns.
 - **Culture.** Never set `InvariantGlobalization=true` (WPF and the Thermo SDK need real cultures).
   Pass `CultureInfo.InvariantCulture` explicitly whenever parsing or formatting data, and request
   reports with culture `"invariant"`.
@@ -73,3 +75,4 @@ Notes follow `release-notes/README.md`: append to `RELEASE_NOTES_next.md` as cha
 - A test that downloads from Panorama carries `[Trait("Category", TestData.PanoramaData)]`, returns early
   when the file is unavailable, and is filtered out in CI (no credentials there).
 - `GLIMPSE_BIG_RAW` (+ optional `GLIMPSE_BIG_RAW_MAX`) times a pass over a real run.
+- `GLIMPSE_TEST_SKY` reads a real .sky with the installed Skyline (`SkyFileLoader`, the Open document path).

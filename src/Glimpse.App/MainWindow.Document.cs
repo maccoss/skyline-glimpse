@@ -89,6 +89,7 @@ public partial class MainWindow
                 + $". Extraction: MS1 {settings.PrecursorTolerance.Describe()}, MS2 {settings.ProductTolerance.Describe()}.";
             DocumentText.ToolTip = model.DocumentPath;
             App.WriteLog($"Document read in {clock.Elapsed.TotalSeconds:0.0} s: {DocumentText.Text}");
+            UpdateDocumentControls();
             StartSelectionPolling(skyline);
         }
         catch (Exception ex)
