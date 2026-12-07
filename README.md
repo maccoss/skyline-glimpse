@@ -114,6 +114,31 @@ mass, charge, intensity, base peak m/z, correlation, m/z range, the persistent f
 scan's peptide-like signal. It is replaced when the raw file or the search settings change. For the run above
 it is 396 MB, written in 4 s and read in 5 s.
 
+### Charge states
+
+The tab beside Heatmap shows the run's persistent peptide-like MS1 features (Hardklor envelopes linked across
+scans by Kronik, as above) by charge state, from 1+ up to Hardklor's highest charge, as bars: the **number of
+features**, or their **total signal**. Each bar is split into features assigned to a document peptide (green,
+the Assigned trace's color) and those without one (black, as the spectrum draws them), stacked or side by side.
+With no Skyline document every feature is unassigned. Hovering over a bar gives its numbers.
+
+- **Assigned** means the document claims the base peak of the feature's most intense envelope (Kronik's seed,
+  its apex) in that scan: the peak is one of a precursor's MS1 isotope transitions (M to M+2 when the
+  document has none), inside the document's extraction tolerance and Skyline's integrated peak. These are the
+  peaks the Assigned trace and the assigned-fraction heatmap count, and it is the spectrum's own test applied
+  at the apex: in the spectrum at that scan the envelope is drawn in a peptide's color, not in black. A
+  feature whose apex falls outside Skyline's integration boundaries is unassigned even when the peptide claims
+  its tails. The peak is matched by its m/z, which the document pass records with each claim, so a search read
+  back from a `.hk` file is assigned the same way.
+- **Total signal** sums, over the scans a feature was found in, its envelope's intensity as Hardklor reports it
+  (the model distribution scaled to the observed peaks), in the chosen Units. Ions convert each scan with its
+  own injection time and analyzer α; a feature with a scan that has no injection time has no ion count and is
+  left out of the sums (the summary line says how many).
+- Only MS1 features count. DIA window features are fragment ions, mostly 1+, linked within each isolation
+  window, so their charge states say nothing about the run's peptides. 1+ features are shown even when Settings
+  restrict the Peptide-like trace to multiply charged envelopes: singly charged signal is mostly not peptides,
+  which is what this view shows.
+
 ### Heatmaps
 
 m/z by retention time, for MS1 (peaks binned by m/z) or MS2 (each scan's signal across its isolation

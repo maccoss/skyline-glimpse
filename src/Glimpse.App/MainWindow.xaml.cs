@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         DataContext = this;
         InitChromatogram();
         InitHeatmap();
+        InitChargeStates();
         InitSpectrum();
         InitTreeSelection();
     }
@@ -100,12 +101,14 @@ public partial class MainWindow : Window
         StylePlot(ChromPlot.Plot, "Retention time (min)", ChromPlot.Plot.Axes.Left.Label.Text);
         StylePlot(HeatPlot.Plot, "Retention time (min)", HeatPlot.Plot.Axes.Left.Label.Text);
         StylePlot(SpectrumPlot.Plot, "m/z", SpectrumPlot.Plot.Axes.Left.Label.Text);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        StylePlot(ChargePlot.Plot, "Charge state", ChargePlot.Plot.Axes.Left.Label.Text);
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
             PlotClicks.MatchDisplayScale(plot);
         if (_run is null)
             return;
         RefreshChromatogram(autoscale: false);
         RefreshHeatmap(autoscale: false);
+        RefreshChargeStates();
         ShowRunProperties();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
@@ -116,14 +119,14 @@ public partial class MainWindow : Window
         App.WriteLog("MainWindow loaded");
         if (_settingsProblem is not null)
             MessageBox.Show(this, _settingsProblem, "Glimpse settings", MessageBoxButton.OK, MessageBoxImage.Warning);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
         {
             PlotClicks.MatchDisplayScale(plot);
             PlotClicks.ScaleWithSize(plot);
         }
         DpiChanged += (_, _) =>
         {
-            foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+            foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
                 PlotClicks.MatchDisplayScale(plot);
         };
         _skyline = SkylineConnection.FromArguments(App.LaunchArgs);
@@ -342,6 +345,7 @@ public partial class MainWindow : Window
         _currentScan = -1;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: true);
+        RefreshChargeStates();
         ClearSpectrum();
         ShowRunProperties();
         if (_run!.Signals is null)
@@ -463,6 +467,11 @@ public partial class MainWindow : Window
             if (_run == run)
                 PeptideLikeCheck.Content = "Peptide-like (failed)";
         }
+        finally
+        {
+            if (_run == run)
+                RefreshChargeStates();   // the features, or why there are none
+        }
     }
 
     private void OnViewOptionChanged(object sender, RoutedEventArgs e)
@@ -471,6 +480,7 @@ public partial class MainWindow : Window
             return;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: ReferenceEquals(sender, HeatLevelCombo));
+        RefreshChargeStates();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
     }
@@ -481,6 +491,7 @@ public partial class MainWindow : Window
         {
             ChromPlot.Refresh();
             HeatPlot.Refresh();
+            ChargePlot.Refresh();
         }
     }
 

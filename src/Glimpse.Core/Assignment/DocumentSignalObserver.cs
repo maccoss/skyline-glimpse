@@ -201,7 +201,7 @@ public sealed class DocumentSignalObserver : IScanObserver
                 if (inside)
                 {
                     _stamp[i] = _generation;
-                    claims.Add(spectrum.Header.Index, i, (float)intensities[i]);
+                    claims.Add(spectrum.Header.Index, i, (float)intensities[i], (float)mzs[i]);
                 }
             }
         }
@@ -310,16 +310,18 @@ public sealed class DocumentSignalObserver : IScanObserver
     {
         private List<long>? _peaks;
         private List<float>? _intensities;
+        private List<float>? _mzs;
 
-        public void Add(int scan, int peak, float intensity)
+        public void Add(int scan, int peak, float intensity, float mz)
         {
             (_peaks ??= new List<long>()).Add(PeakClaims.Key(scan, peak));
             (_intensities ??= new List<float>()).Add(intensity);
+            (_mzs ??= new List<float>()).Add(mz);
         }
 
         public PeakClaims Build() => _peaks is null
             ? PeakClaims.Empty
-            : new PeakClaims(_peaks.ToArray(), _intensities!.ToArray());
+            : new PeakClaims(_peaks.ToArray(), _intensities!.ToArray()) { Mz = _mzs!.ToArray() };
     }
 
     private sealed class XicBuilder
@@ -382,6 +384,13 @@ public sealed record PrecursorXic(DocPrecursor Precursor, int[] Ms1Scans, float[
 public sealed record PeakClaims(long[] Peaks, float[] Intensities)
 {
     public static PeakClaims Empty { get; } = new(Array.Empty<long>(), Array.Empty<float>());
+
+    /// <summary>
+    /// Each claimed peak's m/z (single precision), so a peak can be recognized by its m/z where its position in
+    /// the scan is not known (an isotope envelope read back from a .hk file keeps its base peak's m/z only).
+    /// Empty when not recorded.
+    /// </summary>
+    public float[] Mz { get; init; } = Array.Empty<float>();
 
     public static long Key(int scan, int peak) => ((long)scan << 32) | (uint)peak;
 
