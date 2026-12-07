@@ -16,11 +16,12 @@ public sealed class MsmsFlagTests
     private const double I126 = 126.055, I138 = 138.055, I144 = 144.0655, I168 = 168.0655, I186 = 186.0761, I204 = 204.0867, IHex = 163.0601;
 
     private static SpectrumData Ms2(int index, double lower, double upper, double[] mz, double[] intensity,
-        string? dissociation = null, double? selectedMz = null, int? selectedCharge = null)
+        string? dissociation = null, double? selectedMz = null, int? selectedCharge = null, MassAnalyzer analyzer = MassAnalyzer.Orbitrap,
+        bool centroided = true)
     {
         var order = Enumerable.Range(0, mz.Length).OrderBy(i => mz[i]).ToArray();
         var s = FakeSource.Spectrum(index, 2, index * 0.01, order.Select(i => mz[i]).ToArray(), order.Select(i => intensity[i]).ToArray(), 10f, lower, upper);
-        return new SpectrumData(s.Header, s.Mz, s.Intensity,
+        return new SpectrumData(s.Header with { Analyzer = analyzer, Centroided = centroided }, s.Mz, s.Intensity,
             s.Details with { Dissociation = dissociation, SelectedIonMz = selectedMz, SelectedIonCharge = selectedCharge });
     }
 
@@ -189,7 +190,8 @@ public sealed class MsmsFlagTests
     [Fact]
     public void FragmentsPersistWhenKronikLinksThemAcrossTheWindowsSpectra()
     {
-        // One window: 204.0867 in scans 0, 2 and 4 (2 of 3 each time); 300 only in scan 1. Another window: 204.0867 once.
+        // One window: 204.0867 in scans 0, 2 and 4 (2 of 3 each time); 300 only in scan 1. Another window, seen once,
+        // is judged alone (as DDA is).
         var (peaks, headers) = Pass(
             Ms2(0, 500, 525, new[] { I204, 300.5 }, new[] { 100.0, 5 }),
             Ms2(1, 500, 525, new[] { 300.0 }, new[] { 50.0 }),
@@ -205,7 +207,7 @@ public sealed class MsmsFlagTests
         Assert.Equal(new[] { true }, persists[2]);
         Assert.Empty(persists[3]!);
         Assert.Equal(new[] { true }, persists[4]);
-        Assert.Equal(new[] { false }, persists[5]);
+        Assert.Equal(new[] { true }, persists[5]);
 
         // No gap allowed: 0, 2 and 4 are not neighbors.
         var (strict, _, _) = MsmsClassifier.Persistence(peaks, headers, new KronikSettings(0, 0, 2), Ppm15);
@@ -287,6 +289,7 @@ public sealed class MsmsFlagTests
         Assert.Equal(5, call.WithinDepth);
         Assert.Equal(5, call.Required);
         Assert.Equal(500, call.Intensity);
+        Assert.Equal(new[] { 126.055f, 138.055f, 144.0655f, 163.0601f, 204.0867f }.Select(m => (double)m), call.PeakMz.OrderBy(m => m));
         Assert.Equal(1.0 / 3, call.TicFraction, 6);
         Assert.Equal(new[] { 0, 1 }, flags.GlycoScans.OrderBy(s => s));
         Assert.False(flags.IsDda);
@@ -380,12 +383,95 @@ public sealed class MsmsFlagTests
         var flags = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, Ppm15);
         Assert.Equal(new[] { 204.0867 }, flags.Glyco[0].Ions.Select(i => i.Mz));
         Assert.False(flags.Glyco[0].IsLikely);
-        Assert.False(flags.Glyco.ContainsKey(2));   // alone in its window
-        Assert.Empty(flags.GlycoScans);
+        Assert.Equal(new[] { 2 }, flags.GlycoScans);   // alone in its window: judged alone, as in DDA
 
-        // Counting every peak (1 scan), the lone spectrum is a glycopeptide.
+        // Counting every peak (1 scan), the first spectrum is a glycopeptide too.
         var single = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default with { FragmentMinScans = 1 }, Ppm15);
         Assert.Equal(new[] { 0, 2 }, single.GlycoScans.OrderBy(s => s));
+    }
+
+    // ---- Review fixes (PR 9) ----
+
+    [Fact]
+    public void ZeroIntensityEntriesAreNotPeaks()
+    {
+        var (mz, intensity, rank) = MsmsTopPeaksObserver.Top(new[] { 100.0, 200, 300 }, new[] { 0.0, 5, 0 }, 50);
+        Assert.Equal(new[] { 200f }, mz);
+        Assert.Equal(new[] { 5f }, intensity);
+        Assert.Equal(new byte[] { 1 }, rank);
+
+        // A selected 600 m/z 2+ precursor with a zero-intensity entry at its loss: no loss.
+        var spectra = Enumerable.Range(0, 2)
+            .Select(i => Ms2(i, 590, 610, new[] { 300.0, Loss2 }, new[] { 100.0, 0 }, selectedMz: 600.0, selectedCharge: 2))
+            .ToArray();
+        var (peaks, headers) = Pass(spectra);
+        Assert.Empty(MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, Ppm15).PhosphoLoss);
+    }
+
+    [Fact]
+    public void ProfileSpectraAreNotKept()
+    {
+        var (peaks, _) = Pass(Ms2(0, 500, 525, new[] { I204 }, new[] { 100.0 }, centroided: false),
+            Ms2(1, 500, 525, new[] { I204 }, new[] { 100.0 }));
+        Assert.False(peaks.Has(0));
+        Assert.True(peaks.Has(1));
+    }
+
+    [Fact]
+    public void APeakTwoIonsMatchCountsOnce()
+    {
+        // 819.289 is within 15 ppm of both 819.2877 and 819.2908: two ions, one peak of 100 in a TIC of 200.
+        var (peaks, headers) = Repeated(2, new[] { 819.289, 900 }, new[] { 100.0, 100 });
+        var call = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default with { AllOxoniumIons = true }, Ppm15).Glyco[0];
+        Assert.Equal(new[] { 819.2877, 819.2908 }, call.Ions.Select(i => i.Mz).OrderBy(m => m));
+        Assert.Equal(new[] { (double)819.289f, (double)819.289f }, call.PeakMz);
+        Assert.Equal(100, call.Intensity);
+        Assert.Equal(0.5, call.TicFraction);
+        Assert.Equal(1, call.WithinDepth);
+    }
+
+    [Fact]
+    public void WithoutADocumentEachAnalyzerHasItsOwnTolerance()
+    {
+        // Orbitrap and ion trap spectra of one window: HexNAc at 204.0867, and at 204.3 and 204.25 in the ion trap
+        // (245 ppm apart: linked only at the ion trap's 0.5 m/z).
+        var (peaks, headers) = Pass(
+            Ms2(0, 500, 525, new[] { I204 }, new[] { 100.0 }),
+            Ms2(1, 500, 525, new[] { 204.3 }, new[] { 100.0 }, analyzer: MassAnalyzer.IonTrap),
+            Ms2(2, 500, 525, new[] { I204 }, new[] { 100.0 }),
+            Ms2(3, 500, 525, new[] { 204.25 }, new[] { 100.0 }, analyzer: MassAnalyzer.IonTrap));
+        var flags = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, tolerance: null);
+        Assert.Null(flags.Tolerance);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, flags.Glyco.Keys.OrderBy(s => s));
+        Assert.Equal(new[] { (double)204.3f }, flags.Glyco[1].PeakMz);
+        Assert.Equal(1.0, flags.ToleranceFor(headers[1]).WidthAt(204.3), 9);
+        Assert.Equal(204.0867 * 30e-6, flags.ToleranceFor(headers[0]).WidthAt(204.0867), 9);
+
+        // The document's tolerance applies to every spectrum.
+        var document = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, Ppm15);
+        Assert.Equal(new[] { 0, 2 }, document.Glyco.Keys.OrderBy(s => s));
+        Assert.Equal(Ppm15, document.ToleranceFor(headers[1]));
+    }
+
+    [Fact]
+    public void OnlyTheMs1ScanJustBeforeGivesPrecursors()
+    {
+        // The third MS1 scan is an ion trap scan, not searched: the spectrum after it has no MS1 precursor, and
+        // the older Orbitrap MS1 scan's envelope is not used in its place.
+        var source = new FakeSource();
+        for (var i = 0; i < 3; i++)
+        {
+            source.Ms1(i * 0.02, new[] { 600.0, 600.5, 800 }, new[] { 1000.0, 600, 10 }, analyzer: i == 2 ? MassAnalyzer.IonTrap : MassAnalyzer.Orbitrap);
+            source.Ms2(i * 0.02 + 0.01, 590, 610, new[] { 300.0, Loss2 }, new[] { 50.0, 400 });
+        }
+        var top = new MsmsTopPeaksObserver();
+        using var observer = new PeptideLikeObserver(new PatternEnvelopeFinder((600.0, 2, 2)) { Refused = new[] { MassAnalyzer.IonTrap } },
+            new KronikSettings(MinScans: 2), workers: 2);
+        var index = ScanIndexBuilder.Build(source, false, new IScanObserver[] { top, observer });
+        Assert.True(observer.Completion.Wait(TimeSpan.FromSeconds(30)));
+        var flags = MsmsClassifier.Classify(top.Result!, index.Headers, MsmsFlagSettings.Default, Ppm15, observer.Completion.Result);
+        Assert.Equal(new[] { 1, 3 }, flags.PhosphoLoss.Keys.OrderBy(s => s));
+        Assert.All(flags.PhosphoLoss.Values, c => Assert.Equal("MS1", c.Source));
     }
 
     [Fact]
@@ -429,6 +515,7 @@ public sealed class MsmsFlagTests
         Assert.Equal(2, call.Charge);
         Assert.Equal(551.0115522, call.LossMz, 6);
         Assert.Equal(400, call.Intensity);
+        Assert.Equal((double)551.0116f, call.PeakMz);
         Assert.Equal(1, call.Rank);
         Assert.Equal(400.0 / 550, call.TicFraction, 6);
         Assert.Equal(new[] { 0, 1 }, flags.PhosphoScans.OrderBy(s => s));

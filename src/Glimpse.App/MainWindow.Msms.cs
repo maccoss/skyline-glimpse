@@ -37,15 +37,15 @@ public partial class MainWindow
     };
 
     /// <summary>
-    /// The document's MS/MS tolerance with one open; else GlyCounter's 15 ppm, or ±0.5 m/z when the run's MS/MS
-    /// spectra come from an ion trap (unit resolution).
+    /// The document's MS/MS tolerance with one open; else null: each spectrum's analyzer's default, GlyCounter's
+    /// 15 ppm, or ±0.5 m/z for an ion trap (unit resolution).
     /// </summary>
-    private MzTolerance MsmsTolerance => _document.Precursors.Count > 0 && _settings.ProductTolerance.IsUsable
+    private MzTolerance? MsmsTolerance => _document.Precursors.Count > 0 && _settings.ProductTolerance.IsUsable
         ? _settings.ProductTolerance
-        : MsmsClassifier.DefaultTolerance(_run?.Index.IndicesOfLevel(2) is { Count: > 0 } ms2 ? _run.Index[ms2[0]].Analyzer : MassAnalyzer.Unknown);
+        : null;
 
     /// <summary>What the open run's flags were classified with.</summary>
-    private sealed record MsmsInputs(MsmsFlagSettings Settings, MzTolerance Tolerance, Features.PeptideLikeSignal? PeptideLike);
+    private sealed record MsmsInputs(MsmsFlagSettings Settings, MzTolerance? Tolerance, Features.PeptideLikeSignal? PeptideLike);
 
     /// <summary>Classify the open run's MS/MS spectra again when anything they depend on changed.</summary>
     private async Task ClassifyMsmsAsync()
@@ -74,7 +74,7 @@ public partial class MainWindow
         if (request != _msmsRequest || _run != run)
             return;
         run.MsmsFlags = flags;
-        App.WriteLog($"MS/MS flags for {Path.GetFileName(run.Index.FilePath)} ({inputs.Tolerance.Describe()}): {flags.GlycoScans.Count:N0} likely glycopeptide "
+        App.WriteLog($"MS/MS flags for {Path.GetFileName(run.Index.FilePath)} ({inputs.Tolerance?.Describe() ?? "15 ppm, ion trap 0.5 m/z"}): {flags.GlycoScans.Count:N0} likely glycopeptide "
             + $"and {flags.PhosphoScans.Count:N0} -H3PO4 spectra of {flags.Ms2Scans:N0}{(flags.IsDda ? " (DDA: spectra judged alone)" : "")}"
             + $"{(flags.HadPeptideLikePrecursors ? "" : ", before the peptide-like search")}, {clock.ElapsedMilliseconds:N0} ms");
         ShowMsmsFlags();
@@ -182,24 +182,23 @@ public partial class MainWindow
         var marks = new List<(int, string, Color)>();
         if (_run?.MsmsFlags is not { } flags || s.Header.MsLevel < 2)
             return marks;
-        var tolerance = flags.Tolerance;
+        // The very peaks the classification matched (kept as float m/z), not the most intense peak near the ion.
+        int PeakAt(double mz) => s.MostIntenseIn(mz - MatchedPeakSlack, mz + MatchedPeakSlack);
         if (flags.Glyco.TryGetValue(s.Header.Index, out var glyco))
         {
-            foreach (var ion in glyco.Ions)
+            for (var i = 0; i < glyco.Ions.Count; i++)
             {
-                var (low, high) = tolerance.WindowAt(ion.Mz);
-                if (s.MostIntenseIn(low, high) is var p and >= 0)
-                    marks.Add((p, ion.Name, GlycoColor));
+                if (PeakAt(glyco.PeakMz[i]) is var p and >= 0)
+                    marks.Add((p, glyco.Ions[i].Name, GlycoColor));
             }
         }
-        if (flags.PhosphoLoss.TryGetValue(s.Header.Index, out var loss))
-        {
-            var (low, high) = tolerance.WindowAt(loss.LossMz);
-            if (s.MostIntenseIn(low, high) is var p and >= 0)
-                marks.Add((p, $"-H3PO4 {loss.Charge}+", PhosphoColor));
-        }
+        if (flags.PhosphoLoss.TryGetValue(s.Header.Index, out var loss) && PeakAt(loss.PeakMz) is var lossPeak and >= 0)
+            marks.Add((lossPeak, $"-H3PO4 {loss.Charge}+", PhosphoColor));
         return marks;
     }
+
+    /// <summary>How far a spectrum's peak may be from a matched peak's m/z, kept as a float (about 1e-4 at 2000 m/z).</summary>
+    private const double MatchedPeakSlack = 0.001;
 
     /// <summary>The spectrum title's account of why it was flagged, or "".</summary>
     private string MsmsTitle(int scan)

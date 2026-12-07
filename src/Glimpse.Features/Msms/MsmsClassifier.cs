@@ -44,20 +44,25 @@ public sealed record MsmsFlagSettings
 
 /// <summary>The oxonium ions found in one spectrum, and whether they make it a likely glycopeptide.</summary>
 /// <param name="Ions">The persistent oxonium ions found, at any depth.</param>
-/// <param name="Intensity">Their summed intensity.</param>
+/// <param name="PeakMz">The m/z of the kept peak each of <paramref name="Ions"/> matched (two ions may match one peak).</param>
+/// <param name="Intensity">The summed intensity of those peaks, each peak counted once.</param>
 /// <param name="TicFraction">That sum over the spectrum's TIC.</param>
-/// <param name="WithinDepth">How many of them are among the most intense peaks.</param>
+/// <param name="WithinDepth">How many of those peaks are among the most intense peaks.</param>
 /// <param name="Required">How many the spectrum needed there.</param>
-public sealed record GlycoCall(IReadOnlyList<OxoniumIon> Ions, double Intensity, double TicFraction, int WithinDepth, int Required, bool IsLikely);
+public sealed record GlycoCall(IReadOnlyList<OxoniumIon> Ions, IReadOnlyList<double> PeakMz, double Intensity, double TicFraction, int WithinDepth,
+    int Required, bool IsLikely);
 
 /// <summary>A peak at a precursor's m/z less H3PO4/z, from the precursor that explains it best.</summary>
+/// <param name="PeakMz">The m/z of the kept peak matched.</param>
 /// <param name="Source">Where the precursor was seen: "MS1", "MS2" (unfragmented, in the window's own spectrum), or "selected" (DDA).</param>
-public sealed record PhosphoLossCall(double PrecursorMz, int Charge, double LossMz, double Intensity, int Rank, double TicFraction, string Source, bool IsFlagged);
+public sealed record PhosphoLossCall(double PrecursorMz, int Charge, double LossMz, double PeakMz, double Intensity, int Rank, double TicFraction,
+    string Source, bool IsFlagged);
 
 /// <summary>The run's MS/MS spectra classified by their fragments.</summary>
 public sealed class MsmsFlags
 {
-    internal MsmsFlags(Dictionary<int, GlycoCall> glyco, Dictionary<int, PhosphoLossCall> phospho, int ms2Scans, bool isDda, bool hadPrecursors, MzTolerance tolerance)
+    internal MsmsFlags(Dictionary<int, GlycoCall> glyco, Dictionary<int, PhosphoLossCall> phospho, int ms2Scans, bool isDda, bool hadPrecursors,
+        MzTolerance? tolerance)
     {
         Glyco = glyco;
         PhosphoLoss = phospho;
@@ -83,13 +88,17 @@ public sealed class MsmsFlags
 
     public int Ms2Scans { get; }
 
-    /// <summary>True when every spectrum was judged alone (DDA: its isolation windows do not repeat).</summary>
+    /// <summary>True when every spectrum was judged alone (DDA: more isolation windows than a DIA method has).</summary>
     public bool IsDda { get; }
 
     /// <summary>True when precursors came from the peptide-like search (else only from DDA's selected ions).</summary>
     public bool HadPeptideLikePrecursors { get; }
 
-    public MzTolerance Tolerance { get; }
+    /// <summary>The tolerance every spectrum was matched with (the document's), or null for each analyzer's default.</summary>
+    public MzTolerance? Tolerance { get; }
+
+    /// <summary>The tolerance a spectrum was matched with.</summary>
+    public MzTolerance ToleranceFor(in ScanHeader header) => Tolerance ?? MsmsClassifier.DefaultTolerance(header.Analyzer);
 }
 
 /// <summary>
@@ -97,8 +106,8 @@ public sealed class MsmsFlags
 /// phosphoric acid from a precursor in their isolation window. A fragment counts only when it persists: the
 /// kept peaks of each isolation window's spectra are linked across time by <see cref="Kronik.Link"/>, as MS1
 /// envelopes are, with <see cref="MsmsFlagSettings.FragmentMinScans"/> and
-/// <see cref="MsmsFlagSettings.FragmentGapTolerance"/> (by default a peak in 2 of 3 spectra in a row). DDA
-/// spectra, whose windows do not repeat, are judged alone.
+/// <see cref="MsmsFlagSettings.FragmentGapTolerance"/> (by default a peak in 2 of 3 spectra in a row). Spectra
+/// whose window does not repeat (DDA) are judged alone.
 /// </summary>
 public static class MsmsClassifier
 {
@@ -106,8 +115,8 @@ public static class MsmsClassifier
     /// The tolerance without a document: GlyCounter's 15 ppm, or ±0.5 m/z for ion trap spectra (unit resolution;
     /// GlyCounter's own ion trap tolerance is in Da).
     /// </summary>
-    public static MzTolerance DefaultTolerance(MassAnalyzer ms2Analyzer) =>
-        ms2Analyzer == MassAnalyzer.IonTrap ? MzTolerance.Th(0.5) : MzTolerance.Ppm(15);
+    public static MzTolerance DefaultTolerance(MassAnalyzer analyzer) =>
+        analyzer == MassAnalyzer.IonTrap ? MzTolerance.Th(0.5) : MzTolerance.Ppm(15);
 
     /// <summary>
     /// GlyCounter's number of oxonium ions needed (GetOxoniumIons.CalculateRequiredIons), from how many are
@@ -124,24 +133,28 @@ public static class MsmsClassifier
 
     /// <param name="peaks">The run's MS/MS top peaks, from the scan pass.</param>
     /// <param name="headers">The run's scan headers.</param>
-    /// <param name="tolerance">How close a peak must be: the document's MS/MS tolerance, else 15 ppm (GlyCounter's).</param>
+    /// <param name="tolerance">How close a peak must be: the document's MS/MS tolerance; null for each spectrum's
+    /// analyzer's default (<see cref="DefaultTolerance"/>).</param>
     /// <param name="peptideLike">The run's persistent isotope envelopes, the precursors whose phosphate loss is looked for; null before the search ends.</param>
-    public static MsmsFlags Classify(MsmsTopPeaks peaks, IReadOnlyList<ScanHeader> headers, MsmsFlagSettings settings, MzTolerance tolerance,
+    public static MsmsFlags Classify(MsmsTopPeaks peaks, IReadOnlyList<ScanHeader> headers, MsmsFlagSettings settings, MzTolerance? tolerance,
         PeptideLikeSignal? peptideLike = null, CancellationToken cancellationToken = default)
     {
         var (persists, dda, ms2) = Persistence(peaks, headers, settings.FragmentLinking, tolerance, cancellationToken);
         var glyco = new Dictionary<int, GlycoCall>();
         var phospho = new Dictionary<int, PhosphoLossCall>();
-        var ms1 = peptideLike?.Series.Count > 0 ? peptideLike.Series[0] : Array.Empty<int>();
+        var lastMs1 = -1;
         for (var s = 0; s < headers.Count; s++)
         {
+            if (headers[s].MsLevel == 1)
+                lastMs1 = s;
             if (persists[s] is not { } kept)
                 continue;
             if ((s & 1023) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
-            if (Glyco(peaks, headers[s], settings, tolerance, kept) is { } g)
+            var within = tolerance ?? DefaultTolerance(headers[s].Analyzer);
+            if (Glyco(peaks, headers[s], settings, within, kept) is { } g)
                 glyco[s] = g;
-            if (PhosphoLoss(peaks, headers[s], settings, tolerance, peptideLike, ms1, kept) is { } p)
+            if (PhosphoLoss(peaks, headers[s], settings, within, peptideLike, lastMs1, kept) is { } p)
                 phospho[s] = p;
         }
         return new MsmsFlags(glyco, phospho, ms2, dda, peptideLike is not null, tolerance);
@@ -149,13 +162,14 @@ public static class MsmsClassifier
 
     /// <summary>
     /// For each MS/MS scan (null for others), which of its kept peaks persist: Kronik links the peaks of each
-    /// isolation window's spectra (windows grouped to 0.01 m/z as the peptide-like search groups them) within
-    /// the m/z tolerance's half-width. In DDA (more windows than a DIA method has) every peak persists.
+    /// isolation window's spectra (windows grouped to 0.01 m/z as the peptide-like search groups them, and by
+    /// analyzer) within the m/z tolerance's half-width. Every peak of a spectrum whose window does not repeat, and
+    /// of every spectrum of a DDA run (more windows than a DIA method has), persists: it is judged alone.
     /// </summary>
     internal static (bool[]?[] Persists, bool Dda, int Ms2) Persistence(MsmsTopPeaks peaks, IReadOnlyList<ScanHeader> headers,
-        KronikSettings linking, MzTolerance tolerance, CancellationToken cancellationToken = default)
+        KronikSettings linking, MzTolerance? tolerance, CancellationToken cancellationToken = default)
     {
-        var series = new Dictionary<(long, long), List<int>>();
+        var series = new Dictionary<(long, long, MassAnalyzer), List<int>>();
         var ms2 = 0;
         for (var s = 0; s < headers.Count; s++)
         {
@@ -163,16 +177,19 @@ public static class MsmsClassifier
                 continue;
             ms2++;
             var h = headers[s];
-            var key = h.HasIsolationWindow ? ((long)Math.Round(h.IsolationLower * 100), (long)Math.Round(h.IsolationUpper * 100)) : (-1L, -1L);
+            var key = h.HasIsolationWindow
+                ? ((long)Math.Round(h.IsolationLower * 100), (long)Math.Round(h.IsolationUpper * 100), h.Analyzer)
+                : (-1L, -1L, h.Analyzer);
             if (!series.TryGetValue(key, out var scans))
                 series[key] = scans = new List<int>();
             scans.Add(s);
         }
         var persists = new bool[]?[headers.Count];
         var dda = series.Count > PeptideLikeObserver.MaxDiaWindows;
-        if (dda)
+        foreach (var scans in series.Values)
         {
-            foreach (var scans in series.Values)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (dda || scans.Count == 1)
             {
                 foreach (var s in scans)
                 {
@@ -180,13 +197,10 @@ public static class MsmsClassifier
                     Array.Fill(all, true);
                     persists[s] = all;
                 }
+                continue;
             }
-            return (persists, dda, ms2);
-        }
-        double HalfWidth(double mz) => tolerance.WidthAt(mz) / 2;
-        foreach (var scans in series.Values)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+            var within = tolerance ?? DefaultTolerance(headers[scans[0]].Analyzer);
+            double HalfWidth(double mz) => within.WidthAt(mz) / 2;
             var keys = new IReadOnlyList<EnvelopeKey>[scans.Count];
             for (var k = 0; k < scans.Count; k++)
             {
@@ -212,7 +226,7 @@ public static class MsmsClassifier
         var best = -1;
         for (var i = 0; i < mz.Length && mz[i] <= high; i++)
         {
-            if (mz[i] >= low && persists[i] && (best < 0 || intensity[i] > intensity[best]))
+            if (mz[i] >= low && persists[i] && intensity[i] > 0 && (best < 0 || intensity[i] > intensity[best]))
                 best = i;
         }
         return best;
@@ -224,9 +238,12 @@ public static class MsmsClassifier
         var electron = peaks.ElectronDissociation(s);
         // GlyCounter's ETD defaults: twice the depth, half the ions, a twentieth of the TIC.
         var depth = electron ? 2 * settings.OxoniumPeakDepth : settings.OxoniumPeakDepth;
+        var mz = peaks.Mz(s);
         var intensity = peaks.Intensity(s);
         var rank = peaks.Rank(s);
         var found = new List<OxoniumIon>();
+        var foundMz = new List<double>();
+        var counted = new HashSet<int>();
         double total = 0;
         int within = 0;
         var hex = false;
@@ -237,12 +254,16 @@ public static class MsmsClassifier
             if (p < 0)
                 continue;
             found.Add(ion);
+            foundMz.Add(mz[p]);
+            if (rank[p] <= depth)
+                hex |= ion.Mz == OxoniumIons.Hex;
+            // A peak two ions match (819.2877 and 819.2908 at 15 ppm) is one peak: its signal and its place among
+            // the most intense count once.
+            if (!counted.Add(p))
+                continue;
             total += intensity[p];
             if (rank[p] <= depth)
-            {
                 within++;
-                hex |= ion.Mz == OxoniumIons.Hex;
-            }
         }
         if (found.Count == 0)
             return null;
@@ -253,11 +274,13 @@ public static class MsmsClassifier
         var threshold = electron ? 0.05 : settings.MinOxoniumFraction;
         // GlyCounter: oligomannose gives less oxonium signal, so Hex lowers the bar by 5% of the TIC.
         var likely = within >= required && fraction + (hex ? 0.05 : 0) >= threshold;
-        return new GlycoCall(found, total, fraction, within, required, likely);
+        return new GlycoCall(found, foundMz, total, fraction, within, required, likely);
     }
 
+    /// <param name="lastMs1">The last MS1 scan before this one (-1 for none): its precursors are looked for only when
+    /// it was searched, never those of an older MS1 scan.</param>
     private static PhosphoLossCall? PhosphoLoss(MsmsTopPeaks peaks, in ScanHeader h, MsmsFlagSettings settings, MzTolerance tolerance,
-        PeptideLikeSignal? peptideLike, int[] ms1, bool[] persists)
+        PeptideLikeSignal? peptideLike, int lastMs1, bool[] persists)
     {
         var s = h.Index;
         PhosphoLossCall? best = null;
@@ -277,7 +300,7 @@ public static class MsmsClassifier
             if (best is not null && peak <= best.Intensity)
                 return;
             var fraction = header.TotalIonCurrent > 0 ? peak / header.TotalIonCurrent : 0;
-            best = new PhosphoLossCall(precursorMz, charge, lossMz, peak, rank, fraction, source, rank <= settings.PhosphoLossMaxRank);
+            best = new PhosphoLossCall(precursorMz, charge, lossMz, peaks.Mz(s)[p], peak, rank, fraction, source, rank <= settings.PhosphoLossMaxRank);
         }
 
         void FromEnvelopes(int scan, string source)
@@ -299,11 +322,9 @@ public static class MsmsClassifier
             Try(peaks.SelectedIonMz(s), peaks.SelectedIonCharge(s), "selected");
         if (h.HasIsolationWindow)
         {
-            // The precursor in the last MS1 scan before this one, and unfragmented in this spectrum itself.
-            var i = Array.BinarySearch(ms1, s);
-            var before = i >= 0 ? i : ~i - 1;
-            if (before >= 0)
-                FromEnvelopes(ms1[before], "MS1");
+            // The precursor in the MS1 scan just before this one, and unfragmented in this spectrum itself.
+            if (lastMs1 >= 0)
+                FromEnvelopes(lastMs1, "MS1");
             FromEnvelopes(s, "MS2");
         }
         return best;

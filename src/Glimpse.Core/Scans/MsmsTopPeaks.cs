@@ -128,7 +128,9 @@ public sealed class MsmsTopPeaksObserver : IScanObserver
     public void Observe(SpectrumData spectrum)
     {
         var h = spectrum.Header;
-        if (h.MsLevel < 2 || h.Index < 0 || h.Index >= _mz.Length)
+        // Profile spectra are left out, as the peptide-like search leaves them: their top samples would be the
+        // flanks of a few strong peaks, not distinct ions.
+        if (h.MsLevel < 2 || !h.Centroided || h.Index < 0 || h.Index >= _mz.Length)
             return;
         var (mz, intensity, rank) = Top(spectrum.Mz, spectrum.Intensity, _depth);
         _mz[h.Index] = mz;
@@ -150,12 +152,10 @@ public sealed class MsmsTopPeaksObserver : IScanObserver
             || dissociation.Contains("ECD", StringComparison.OrdinalIgnoreCase)
             || dissociation.Contains("EThcD", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The <paramref name="depth"/> most intense peaks, by m/z, with their rank (1 = most intense).</summary>
+    /// <summary>The <paramref name="depth"/> most intense peaks with signal (zero-intensity entries are not peaks), by m/z, with their rank (1 = most intense).</summary>
     internal static (float[] Mz, float[] Intensity, byte[] Rank) Top(double[] mz, double[] intensity, int depth)
     {
-        var order = new int[mz.Length];
-        for (var i = 0; i < order.Length; i++)
-            order[i] = i;
+        var order = Enumerable.Range(0, mz.Length).Where(i => intensity[i] > 0).ToArray();
         // Most intense first; equal intensities by m/z, so the ranks do not depend on the sort.
         Array.Sort(order, (a, b) => intensity[a] != intensity[b] ? intensity[b].CompareTo(intensity[a]) : a.CompareTo(b));
         var n = Math.Min(depth, order.Length);

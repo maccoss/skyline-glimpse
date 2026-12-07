@@ -505,6 +505,9 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || _run is null || _suppressFilterChange)
             return;
+        // The arrow keys step through the scans chosen (Glyco MS/MS steps through the flagged spectra).
+        if (ReferenceEquals(sender, ScanFilterCombo))
+            _currentScanFilter = CurrentChromFilter;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: ReferenceEquals(sender, HeatLevelCombo));
         RefreshChargeStates();

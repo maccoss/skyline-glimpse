@@ -127,6 +127,7 @@
                 </StackPanel>
             </TabItem>
             <TabItem Header="Glyco and phospho">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="8" Grid.IsSharedSizeScope="True">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
                         While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum. A spectrum is a likely
@@ -194,6 +195,7 @@
                     <TextBlock Text="Changing these classifies the open file's spectra again, without reading it."
                                TextWrapping="Wrap" Margin="0,10,0,0" FontStyle="Italic" />
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </DockPanel>

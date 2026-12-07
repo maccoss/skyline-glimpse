@@ -118,8 +118,9 @@ it is 396 MB, written in 4 s and read in 5 s.
 
 While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum, and classifies the
 spectra by their fragments afterwards (again, without reading the file, when the settings, the document's
-MS/MS tolerance or the peptide-like search change). Peaks are matched with the document's MS/MS tolerance,
-or GlyCounter's 15 ppm without a document.
+MS/MS tolerance or the peptide-like search change). Peaks are matched with the document's MS/MS tolerance;
+without a document, GlyCounter's 15 ppm, or 0.5 m/z for ion trap spectra. Profile spectra are not classified,
+as they are not searched for envelopes.
 
 - **Glyco:** a spectrum is a likely glycopeptide by GlyCounter's oxonium-ion rules (Riley lab,
   [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter)): enough of its 17 common
@@ -132,8 +133,8 @@ or GlyCounter's 15 ppm without a document.
 
 As Kronik links MS1 envelopes, a fragment counts only when it persists: the kept peaks of each isolation
 window's spectra are linked across time by the same Kronik code, and a peak must be linked in at least 2
-spectra with 1 missed spectrum allowed (2 of 3 in a row). DDA spectra, whose windows do not repeat, are
-judged alone. Settings (Glyco and phospho) change the ions looked for and needed, the TIC fraction, the
+spectra with 1 missed spectrum allowed (2 of 3 in a row). A spectrum whose window does not repeat (DDA) is
+judged alone. The H3PO4 loss looks only at the MS1 scan just before the spectrum. Settings (Glyco and phospho) change the ions looked for and needed, the TIC fraction, the
 depth, the loss's rank and the persistence rules.
 
 The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab draw a point for each flagged spectrum, at its
