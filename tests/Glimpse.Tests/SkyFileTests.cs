@@ -312,6 +312,137 @@ public sealed class SkylineAppRunnerTests : IDisposable
         Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(new[] { "--version" }, _ => { }, cts.Token));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
     }
+
+    /// <summary>
+    /// A "Skyline" whose shortcut only writes down the <c>CMD-&lt;guid&gt;</c> it was started with; the test then
+    /// plays the rest of Skyline's side of the protocol (<see cref="PlaySkyline"/>).
+    /// </summary>
+    private (SkylineAppRunner.Installation Installation, string ArgFile) Scripted()
+    {
+        var argFile = Path.Combine(_programs, "started-with.txt");
+        var script = Path.Combine(_programs, "scripted.cmd");
+        File.WriteAllText(script, $"@>\"{argFile}\" echo %1\r\n");
+        return (new SkylineAppRunner.Installation("Skyline-test", script), argFile);
+    }
+
+    /// <summary>
+    /// Skyline's side, as SkylineRunner's protocol has it: connect to the input pipe and read the arguments to
+    /// its end, then serve the output pipe and print <paramref name="output"/>. Without an output, the output
+    /// pipe is never opened. With <paramref name="holdOpen"/>, the output pipe stays open until it is set.
+    /// </summary>
+    private static Task<List<string>> PlaySkyline(string argFile, string[]? output, ManualResetEventSlim? holdOpen = null) => Task.Run(() =>
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string started;
+        while (!File.Exists(argFile) || !(started = ReadShared(argFile).Trim()).StartsWith("CMD-", StringComparison.Ordinal))
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(30))
+                throw new TimeoutException("The scripted Skyline was not started.");
+            Thread.Sleep(20);
+        }
+        var suffix = started["CMD".Length..];
+
+        var args = new List<string>();
+        using (var input = new System.IO.Pipes.NamedPipeClientStream(".", "SkylineInputPipe" + suffix, System.IO.Pipes.PipeDirection.InOut))
+        {
+            input.Connect(30_000);
+            using var reader = new StreamReader(input);
+            while (reader.ReadLine() is { } line)
+                args.Add(line);
+        }
+        if (output is null)
+            return args;
+
+        using var server = new System.IO.Pipes.NamedPipeServerStream("SkylineOutputPipe" + suffix);
+        server.WaitForConnection();
+        using var writer = new StreamWriter(server) { AutoFlush = true };
+        foreach (var line in output)
+            writer.WriteLine(line);
+        holdOpen?.Wait(TimeSpan.FromSeconds(30));
+        return args;
+    });
+
+    private static string ReadShared(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return new StreamReader(stream).ReadToEnd();
+        }
+        catch (IOException)
+        {
+            return "";   // still being written
+        }
+    }
+
+    [Fact]
+    public async Task TheArgumentsGoToSkylineAndItsOutputComesBack()
+    {
+        var (installation, argFile) = Scripted();
+        var skyline = PlaySkyline(argFile, new[] { "Opening file...", "Report Glimpse Peaks exported successfully." });
+        var log = new List<string>();
+
+        new SkylineAppRunner(installation, TimeSpan.FromSeconds(30)).Run(new[] { "--in=C:\\a b\\x.sky", "--version" }, log.Add, CancellationToken.None);
+
+        Assert.Equal(new[] { "--sw=512", "--dir=" + Directory.GetCurrentDirectory(), "--in=C:\\a b\\x.sky", "--version" }, await skyline);
+        Assert.Equal(new[] { "Skyline-test --in=C:\\a b\\x.sky --version", "Opening file...", "Report Glimpse Peaks exported successfully." }, log);
+    }
+
+    [Fact]
+    public async Task ErrorLinesSkylinePrintsFailTheRun()
+    {
+        var (installation, argFile) = Scripted();
+        var skyline = PlaySkyline(argFile, new[] { "Opening file...", "Error: The file is not a Skyline document.", "\tError: Failure attempting to save the report.", "Done." });
+        var log = new List<string>();
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            new SkylineAppRunner(installation, TimeSpan.FromSeconds(30)).Run(new[] { "--version" }, log.Add, CancellationToken.None));
+
+        Assert.Equal("Error: The file is not a Skyline document.\r\nError: Failure attempting to save the report.", error.Message);
+        Assert.Equal("Done.", log[^1]);   // every line is still logged
+        await skyline;
+    }
+
+    [Fact]
+    public async Task CancellingWhileSkylineRunsStopsReadingItsOutput()
+    {
+        var (installation, argFile) = Scripted();
+        using var holdOpen = new ManualResetEventSlim(false);
+        var skyline = PlaySkyline(argFile, new[] { "Opening file..." }, holdOpen);
+        using var cts = new CancellationTokenSource();
+        var log = new List<string>();
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => new SkylineAppRunner(installation, TimeSpan.FromSeconds(30)).Run(
+                new[] { "--version" },
+                line =>
+                {
+                    log.Add(line);
+                    if (line == "Opening file...")
+                        cts.Cancel();   // Skyline is still running: its output pipe is open
+                },
+                cts.Token));
+            Assert.Equal(new[] { "Skyline-test --version", "Opening file..." }, log);
+        }
+        finally
+        {
+            holdOpen.Set();
+        }
+        await skyline;
+    }
+
+    [Fact]
+    public async Task ASkylineThatNeverOpensItsOutputPipeIsAnError()
+    {
+        var (installation, argFile) = Scripted();
+        var skyline = PlaySkyline(argFile, output: null);
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            new SkylineAppRunner(installation, TimeSpan.FromSeconds(3)).Run(new[] { "--version" }, _ => { }, CancellationToken.None));
+
+        Assert.Equal("Skyline-test started but did not open its output pipe.", error.Message);
+        Assert.Equal(new[] { "--version" }, (await skyline).Skip(2));
+    }
 }
 
 public sealed class StandaloneShortcutTests : IDisposable
