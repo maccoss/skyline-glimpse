@@ -238,6 +238,7 @@ public partial class MainWindow
             ReportSignals(run);
             RefreshChromatogram(autoscale: false);
             RefreshHeatmap(autoscale: false);
+            RefreshChargeStates();
             if (_currentScan >= 0)
                 _ = ShowSpectrumAsync(_currentScan);
         }

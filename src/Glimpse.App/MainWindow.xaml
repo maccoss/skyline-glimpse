@@ -200,6 +200,26 @@
                             <sp:WpfPlot x:Name="HeatPlot" />
                         </DockPanel>
                     </TabItem>
+                    <TabItem Header="Charge states">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2">
+                                <TextBlock Text="Value:" Margin="4,0" VerticalAlignment="Center" />
+                                <ComboBox x:Name="ChargeValueCombo" Width="110" SelectedIndex="0" SelectionChanged="OnChargeOptionChanged"
+                                          ToolTip="Number of persistent MS1 isotope envelope features (Hardklor envelopes linked across scans by Kronik) at each charge state, or their summed signal in the chosen Units">
+                                    <ComboBoxItem Content="Features" />
+                                    <ComboBoxItem Content="Total signal" />
+                                </ComboBox>
+                                <CheckBox x:Name="ChargeStackedCheck" Content="Stacked" IsChecked="True" Margin="12,0,4,0" VerticalAlignment="Center"
+                                          Checked="OnChargeOptionChanged" Unchecked="OnChargeOptionChanged"
+                                          ToolTip="Stack features with and without a document peptide in one bar per charge; clear it to put them side by side" />
+                                <Button Content="Reset zoom" Margin="12,0,0,0" Padding="6,0" Click="OnResetChargeZoom" ToolTip="Show the whole plot again (or double-click or middle-click the plot)" />
+                                <TextBlock x:Name="ChargeSummaryText" Margin="12,0,0,0" VerticalAlignment="Center"
+                                           ToolTip="A feature is assigned when the document claims the base peak of its most intense envelope (one of a precursor's MS1 isotopes, inside Skyline's integrated peak): in the spectrum at its apex it is drawn in a peptide's color, not in black" />
+                                <TextBlock x:Name="ChargeHoverText" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="Gray" />
+                            </WrapPanel>
+                            <sp:WpfPlot x:Name="ChargePlot" />
+                        </DockPanel>
+                    </TabItem>
                 </TabControl>
 
                 <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />

@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         DataContext = this;
         InitChromatogram();
         InitHeatmap();
+        InitChargeStates();
         InitSpectrum();
         InitTreeSelection();
     }
@@ -107,12 +108,14 @@ public partial class MainWindow : Window
         StylePlot(ChromPlot.Plot, "Retention time (min)", ChromPlot.Plot.Axes.Left.Label.Text);
         StylePlot(HeatPlot.Plot, "Retention time (min)", HeatPlot.Plot.Axes.Left.Label.Text);
         StylePlot(SpectrumPlot.Plot, "m/z", SpectrumPlot.Plot.Axes.Left.Label.Text);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        StylePlot(ChargePlot.Plot, "Charge state", ChargePlot.Plot.Axes.Left.Label.Text);
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
             PlotClicks.MatchDisplayScale(plot);
         if (_run is null)
             return;
         RefreshChromatogram(autoscale: false);
         RefreshHeatmap(autoscale: false);
+        RefreshChargeStates();
         ShowRunProperties();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
@@ -123,14 +126,14 @@ public partial class MainWindow : Window
         App.WriteLog("MainWindow loaded");
         if (_settingsProblem is not null)
             MessageBox.Show(this, _settingsProblem, "Glimpse settings", MessageBoxButton.OK, MessageBoxImage.Warning);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
         {
             PlotClicks.MatchDisplayScale(plot);
             PlotClicks.ScaleWithSize(plot);
         }
         DpiChanged += (_, _) =>
         {
-            foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+            foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
                 PlotClicks.MatchDisplayScale(plot);
         };
         _skyline = SkylineConnection.FromArguments(App.LaunchArgs);
@@ -361,7 +364,8 @@ public partial class MainWindow : Window
             _ = EnsureSignalsAsync(_run.Index.FilePath);
         else
             ReportSignals(_run);
-        _ = AwaitPeptideLikeAsync(_run);
+        _ = AwaitPeptideLikeAsync(_run);   // sets the Peptide-like status before its first await
+        RefreshChargeStates();
     }
 
     /// <summary>Where runs' searches are saved (.hk files): beside the raw file, else Glimpse's cache folder.</summary>
@@ -476,6 +480,11 @@ public partial class MainWindow : Window
             if (_run == run)
                 PeptideLikeCheck.Content = "Peptide-like (failed)";
         }
+        finally
+        {
+            if (_run == run)
+                RefreshChargeStates();   // the features, or why there are none
+        }
     }
 
     private void OnViewOptionChanged(object sender, RoutedEventArgs e)
@@ -484,6 +493,7 @@ public partial class MainWindow : Window
             return;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: ReferenceEquals(sender, HeatLevelCombo));
+        RefreshChargeStates();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
     }
@@ -494,6 +504,7 @@ public partial class MainWindow : Window
         {
             ChromPlot.Refresh();
             HeatPlot.Refresh();
+            ChargePlot.Refresh();
         }
     }
 
@@ -559,6 +570,9 @@ public partial class MainWindow : Window
         /// <summary>What a .hk file for this run must have been made from.</summary>
         public Features.HkFile.Stamp SearchStamp { get; private init; } = null!;
 
+        /// <summary>The highest charge the run was searched for (Settings may have changed since).</summary>
+        public int SearchMaxCharge { get; private init; }
+
         private PwizMsDataSource Reader { get; }
 
         public static LoadedRun Load(string path, bool centroid, Core.Assignment.DocumentSignalObserver? document,
@@ -586,7 +600,7 @@ public partial class MainWindow : Window
                 return new LoadedRun(index, heatmap.Result!, reader, centroid)
                 {
                     Signals = document?.Result, PeptideLikeSearch = peptideLike, SavedSearch = saved, SearchStamp = stamp,
-                    EnvelopeFinder = envelopeFinder,
+                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge,
                 };
             }
             catch
