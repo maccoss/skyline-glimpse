@@ -126,7 +126,8 @@ public partial class MainWindow
             else
             {
                 assignedBars.Add(new Bar { Position = b.Charge - 0.2, Value = a, Size = width, FillColor = ChargeAssignedColor, LineWidth = 0 });
-                unassignedBars.Add(new Bar { Position = b.Charge + 0.2, Value = u, Size = width, FillColor = ChargeUnassignedColor, LineWidth = 0 });
+                // Beside the assigned bar; on the tick when there is no document (and so no assigned bar).
+                unassignedBars.Add(new Bar { Position = summary.HasDocument ? b.Charge + 0.2 : b.Charge, Value = u, Size = width, FillColor = ChargeUnassignedColor, LineWidth = 0 });
             }
         }
         if (summary.HasDocument)

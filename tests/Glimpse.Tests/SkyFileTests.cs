@@ -285,6 +285,33 @@ public sealed class SkylineAppRunnerTests : IDisposable
         File.WriteAllText(publisher, "");
         Assert.Equal(publisher, SkylineAppRunner.FindInstallations(_programs).Single().ShortcutPath);
     }
+
+    /// <summary>A "Skyline" that starts and exits at once, never connecting to the argument pipe.</summary>
+    private SkylineAppRunner.Installation NeverConnects()
+    {
+        var script = Path.Combine(_programs, "never-connects.cmd");
+        File.WriteAllText(script, "@exit /b 0\r\n");
+        return new SkylineAppRunner.Installation("Skyline-test", script);
+    }
+
+    [Fact]
+    public void ASkylineThatNeverConnectsTimesOut()
+    {
+        // Releasing the wait by connecting to the pipe itself must not count as Skyline connecting.
+        var runner = new SkylineAppRunner(NeverConnects(), TimeSpan.FromMilliseconds(500));
+        var error = Assert.Throws<InvalidOperationException>(() => runner.Run(new[] { "--version" }, _ => { }, CancellationToken.None));
+        Assert.StartsWith("Skyline-test did not start within", error.Message);
+    }
+
+    [Fact]
+    public void CancellingWhileSkylineStartsStopsTheWait()
+    {
+        var runner = new SkylineAppRunner(NeverConnects(), TimeSpan.FromMinutes(1));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(new[] { "--version" }, _ => { }, cts.Token));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
+    }
 }
 
 public sealed class StandaloneShortcutTests : IDisposable

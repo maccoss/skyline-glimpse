@@ -146,10 +146,11 @@ public partial class MainWindow
             return;
         }
 
-        // Now the document is this file's: stop following the Skyline that started Glimpse.
+        // Pause following the Skyline that started Glimpse while the file is read; the connection is dropped only
+        // once the new document is shown, so a file that cannot be read leaves Glimpse as it was.
+        var previous = _skyline;
+        var previousStatus = (Skyline: SkylineText.Text, Document: DocumentText.Text, Tip: DocumentText.ToolTip);
         _selectionTimer?.Stop();
-        _skyline = null;
-        UpdateDocumentControls();
         _skyCts?.Cancel();
         var cts = new CancellationTokenSource();
         _skyCts = cts;
@@ -168,21 +169,21 @@ public partial class MainWindow
                 var doc = SkyFileLoader.Load(path, runner, App.WriteLog, cts.Token);
                 return (doc, OpenLibrary(doc.Settings, doc.Model.DocumentPath));
             }, cts.Token);
+            // Now the document is this file's: stop following the Skyline that started Glimpse.
+            _skyline = null;
             ShowDocument(document.Model, document.Settings, library);
             SkylineText.Text = $"Document read with {runner.Description}";
             App.WriteLog($"Document read in {clock.Elapsed.TotalSeconds:0.0} s: {DocumentText.Text}");
         }
         catch (OperationCanceledException)
         {
-            DocumentText.Text = $"Stopped reading {Path.GetFileName(path)}.";
-            SkylineText.Text = "Standalone";
+            KeepPrevious($"Stopped reading {Path.GetFileName(path)}.");
             return;
         }
         catch (Exception ex)
         {
             App.WriteLog($"Could not read {path}: {ex}");
-            DocumentText.Text = $"Could not read {Path.GetFileName(path)}: {ex.Message}";
-            SkylineText.Text = "Standalone";
+            KeepPrevious($"Could not read {Path.GetFileName(path)}: {ex.Message}");
             MessageBox.Show(this, $"Could not read {Path.GetFileName(path)}:\n\n{ex.Message}", "Skyline Glimpse",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             return;
@@ -201,6 +202,7 @@ public partial class MainWindow
             ClearSpectrum();
             RefreshChromatogram(autoscale: false);
             RefreshHeatmap(autoscale: false);
+            RefreshChargeStates();   // nothing assigned until the new document is measured (if it has this file)
             await EnsureSignalsAsync(run.Index.FilePath);
         }
         else if (_openingPath is null && SkylineDocumentLoader.FirstFileToOpen(_document.ResultFiles, null)?.FilePath is { } first)
@@ -211,6 +213,25 @@ public partial class MainWindow
         else if (_openingPath is null && _document.ResultFiles.Count > 0)
         {
             StatusText.Text = $"None of the document's {_document.ResultFiles.Count:N0} result files was found on disk; open one with Open file....";
+        }
+
+        // The .sky was not read: keep the document shown before, and go on following the Skyline it came from.
+        void KeepPrevious(string problem)
+        {
+            if (previous is not null)
+            {
+                SkylineText.Text = previousStatus.Skyline;
+                DocumentText.Text = previousStatus.Document;
+                DocumentText.ToolTip = previousStatus.Tip;
+                StatusText.Text = problem;
+                if (ReferenceEquals(_skyline, previous))
+                    StartSelectionPolling(previous);
+            }
+            else
+            {
+                DocumentText.Text = problem;
+                SkylineText.Text = "Standalone";
+            }
         }
     }
 

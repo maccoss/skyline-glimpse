@@ -114,7 +114,18 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
             if (launcher is null)
                 throw new InvalidOperationException($"Could not start {_installation.AppName}.");
         }
-        if (!WaitForConnection(serverStream, inPipeName, cancellationToken))
+        bool connected;
+        try
+        {
+            connected = WaitForConnection(serverStream, inPipeName, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled while Skyline was still starting: it would go on running with no window.
+            StopStarted(preexisting, log);
+            throw;
+        }
+        if (!connected)
             throw new InvalidOperationException($"{_installation.AppName} did not start within {_startupTimeout.TotalSeconds:F0} s.");
 
         using (var writer = new StreamWriter(serverStream))
@@ -280,19 +291,30 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
             }
         }) { IsBackground = true };
         waiter.Start();
-        if (done.Wait(_startupTimeout, cancellationToken) && connected)
-            return true;
+        var skylineConnected = false;
         try
         {
-            using var release = new NamedPipeClientStream(inPipeName);
-            release.Connect(10);
+            skylineConnected = done.Wait(_startupTimeout, cancellationToken) && connected;
+            return skylineConnected;
         }
-        catch (Exception)
+        finally
         {
-            // Nothing waiting any more.
+            // Our own connection below would set connected: what counts is whether Skyline connected first.
+            if (!skylineConnected)
+            {
+                // Release the waiting thread (also when cancelled) by connecting to the pipe ourselves.
+                try
+                {
+                    using var release = new NamedPipeClientStream(inPipeName);
+                    release.Connect(10);
+                }
+                catch (Exception)
+                {
+                    // Nothing waiting any more.
+                }
+                done.Wait(1000);
+            }
         }
-        done.Wait(1000);
-        return connected;
     }
 
     /// <summary>
