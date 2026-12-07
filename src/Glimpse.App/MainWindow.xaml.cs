@@ -345,14 +345,14 @@ public partial class MainWindow : Window
         _currentScan = -1;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: true);
-        RefreshChargeStates();
         ClearSpectrum();
         ShowRunProperties();
         if (_run!.Signals is null)
             _ = EnsureSignalsAsync(_run.Index.FilePath);
         else
             ReportSignals(_run);
-        _ = AwaitPeptideLikeAsync(_run);
+        _ = AwaitPeptideLikeAsync(_run);   // sets the Peptide-like status before its first await
+        RefreshChargeStates();
     }
 
     /// <summary>Where runs' searches are saved (.hk files): beside the raw file, else Glimpse's cache folder.</summary>
@@ -557,6 +557,9 @@ public partial class MainWindow : Window
         /// <summary>What a .hk file for this run must have been made from.</summary>
         public Features.HkFile.Stamp SearchStamp { get; private init; } = null!;
 
+        /// <summary>The highest charge the run was searched for (Settings may have changed since).</summary>
+        public int SearchMaxCharge { get; private init; }
+
         private PwizMsDataSource Reader { get; }
 
         public static LoadedRun Load(string path, bool centroid, Core.Assignment.DocumentSignalObserver? document,
@@ -584,7 +587,7 @@ public partial class MainWindow : Window
                 return new LoadedRun(index, heatmap.Result!, reader, centroid)
                 {
                     Signals = document?.Result, PeptideLikeSearch = peptideLike, SavedSearch = saved, SearchStamp = stamp,
-                    EnvelopeFinder = envelopeFinder,
+                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge,
                 };
             }
             catch

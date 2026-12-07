@@ -62,12 +62,12 @@ public partial class MainWindow
                 : PeptideLikeCheck.Content is string status && status.Contains('(') ? status : "Finding peptide-like features...");
             return;
         }
-        var key = (signal, run.Signals, Units, Calibration, _glimpseSettings.HardklorMaxCharge);
+        var key = (signal, run.Signals, Units, Calibration, run.SearchMaxCharge);
         if (_chargeKey != key)
         {
             try
             {
-                var summary = await Task.Run(() => ChargeStateSummary.Build(key.signal, key.Signals, key.Units, key.Calibration, key.HardklorMaxCharge));
+                var summary = await Task.Run(() => ChargeStateSummary.Build(key.signal, key.Signals, key.Units, key.Calibration, key.SearchMaxCharge));
                 if (request != _chargeRequest || !ReferenceEquals(run, _run))
                     return;   // superseded
                 _chargeSummary = summary;
@@ -77,7 +77,11 @@ public partial class MainWindow
             {
                 App.WriteLog("Charge state summary failed: " + ex);
                 if (request == _chargeRequest)
+                {
+                    _chargeSummary = null;
+                    _chargeKey = null;
                     DrawChargeStates("Could not count the features: " + ex.Message);
+                }
                 return;
             }
         }
@@ -94,6 +98,8 @@ public partial class MainWindow
         if (message is not null || _chargeSummary is not { } summary)
         {
             ChargeSummaryText.Text = "";
+            plot.Axes.Bottom.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic();   // not the last run's charges
+            plot.Axes.Left.Label.Text = "";
             plot.Title(message ?? "");
             ChargePlot.Refresh();
             return;
