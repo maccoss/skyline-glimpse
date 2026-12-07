@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         DataContext = this;
         InitChromatogram();
         InitHeatmap();
+        InitChargeStates();
         InitSpectrum();
         InitTreeSelection();
     }
@@ -69,6 +70,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true)
             return;
         var searchBefore = (HardklorSearch, Linking);
+        var extendBefore = _glimpseSettings.ExtendMs1Isotopes;
         _glimpseSettings = dialog.Result;
         try
         {
@@ -80,6 +82,8 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "The settings apply now but could not be saved: " + ex.Message, "Glimpse", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         ApplyFigureSettings();
+        if (extendBefore != _glimpseSettings.ExtendMs1Isotopes)
+            _signalsGate.InputsChanged();   // also for a file still being read: it measures again once read
 
         // The peptide-like search runs while a file is read: new Hardklor or Kronik settings need the run read again.
         if (_run is { } run && searchBefore != (HardklorSearch, Linking)
@@ -91,6 +95,12 @@ public partial class MainWindow : Window
             App.WriteLog($"Search settings changed: reading {run.Index.FilePath} again");
             await OpenFileAsync(run.Index.FilePath);
         }
+        // The MS1 isotopes a precursor claims change its XIC and the assigned signal: measure the document again.
+        else if (_run is { } open && extendBefore != _glimpseSettings.ExtendMs1Isotopes)
+        {
+            App.WriteLog($"MS1 isotope setting changed: measuring the document in {open.Index.FilePath} again");
+            await RunDocumentPassAsync();
+        }
     }
 
     /// <summary>Restyle every plot with the current settings and draw everything again.</summary>
@@ -100,12 +110,14 @@ public partial class MainWindow : Window
         StylePlot(ChromPlot.Plot, "Retention time (min)", ChromPlot.Plot.Axes.Left.Label.Text);
         StylePlot(HeatPlot.Plot, "Retention time (min)", HeatPlot.Plot.Axes.Left.Label.Text);
         StylePlot(SpectrumPlot.Plot, "m/z", SpectrumPlot.Plot.Axes.Left.Label.Text);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        StylePlot(ChargePlot.Plot, "Charge state", ChargePlot.Plot.Axes.Left.Label.Text);
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
             PlotClicks.MatchDisplayScale(plot);
         if (_run is null)
             return;
         RefreshChromatogram(autoscale: false);
         RefreshHeatmap(autoscale: false);
+        RefreshChargeStates();
         ShowRunProperties();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
@@ -116,23 +128,26 @@ public partial class MainWindow : Window
         App.WriteLog("MainWindow loaded");
         if (_settingsProblem is not null)
             MessageBox.Show(this, _settingsProblem, "Glimpse settings", MessageBoxButton.OK, MessageBoxImage.Warning);
-        foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+        foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
         {
             PlotClicks.MatchDisplayScale(plot);
             PlotClicks.ScaleWithSize(plot);
         }
         DpiChanged += (_, _) =>
         {
-            foreach (var plot in new[] { ChromPlot, HeatPlot, SpectrumPlot })
+            foreach (var plot in new[] { ChromPlot, HeatPlot, ChargePlot, SpectrumPlot })
                 PlotClicks.MatchDisplayScale(plot);
         };
         _skyline = SkylineConnection.FromArguments(App.LaunchArgs);
+        InitStandalone();
         if (_skyline is not null)
             await ConnectToSkylineAsync(_skyline);
 
-        // A data file passed on the command line (standalone use) opens straight away.
-        var file = App.LaunchArgs.FirstOrDefault(File.Exists);
-        if (file is not null)
+        // A data file or .sky passed on the command line (standalone use) opens straight away.
+        var file = App.LaunchArgs.FirstOrDefault(a => File.Exists(a) || Directory.Exists(a));
+        if (file is not null && string.Equals(Path.GetExtension(file), ".sky", StringComparison.OrdinalIgnoreCase))
+            await OpenSkyFileAsync(file);
+        else if (file is not null)
             await OpenFileAsync(file);
     }
 
@@ -140,8 +155,9 @@ public partial class MainWindow : Window
     {
         string? documentPath = null;
         // Skyline's tool service answers one request at a time, so a Skyline busy with a long report,
-        // an import or another tool times a connection out. Keep trying for a while, and say so.
-        var deadline = DateTime.UtcNow.AddMinutes(10);
+        // an import or another tool times a connection out. Keep trying for a while, and say so: but not for
+        // an advertised Skyline found without being asked for, which may have closed since.
+        var deadline = skyline.IsAdvertised ? DateTime.UtcNow : DateTime.UtcNow.AddMinutes(10);
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -163,8 +179,9 @@ public partial class MainWindow : Window
             catch (Exception ex)
             {
                 _skyline = null;
+                UpdateDocumentControls();
                 SkylineText.Text = "Not connected to Skyline";
-                DocumentText.Text = "Could not connect to Skyline. Open a data file to browse it on its own.";
+                DocumentText.Text = "Could not connect to Skyline. Open a data file to browse it on its own, or Open document... to read a .sky file.";
                 App.WriteLog("Skyline connection failed: " + ex.Message);
                 return;
             }
@@ -175,6 +192,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _loadCts?.Cancel();
+        _skyCts?.Cancel();
         _run?.Dispose();
     }
 
@@ -262,6 +280,7 @@ public partial class MainWindow : Window
             if (_loadCts == cts)
                 ShowPreview(p, Path.GetFileName(path), clock.Elapsed);
         });
+        var signalsStamp = _signalsGate.Begin();
         var documentObserver = CreateDocumentObserver(path);
         try
         {
@@ -273,6 +292,13 @@ public partial class MainWindow : Window
             {
                 run.Dispose();
                 return;
+            }
+            if (run.Signals is not null && !_signalsGate.IsCurrent(signalsStamp))
+            {
+                // Measured against a document or isotope setting replaced while the file was read: OnRunLoaded
+                // measures the current one.
+                App.WriteLog($"Document changed while {path} was read: measuring it again");
+                run.Signals = null;
             }
             _run?.Dispose();
             _run = run;
@@ -348,7 +374,8 @@ public partial class MainWindow : Window
             _ = EnsureSignalsAsync(_run.Index.FilePath);
         else
             ReportSignals(_run);
-        _ = AwaitPeptideLikeAsync(_run);
+        _ = AwaitPeptideLikeAsync(_run);   // sets the Peptide-like status before its first await
+        RefreshChargeStates();
     }
 
     /// <summary>Where runs' searches are saved (.hk files): beside the raw file, else Glimpse's cache folder.</summary>
@@ -463,6 +490,11 @@ public partial class MainWindow : Window
             if (_run == run)
                 PeptideLikeCheck.Content = "Peptide-like (failed)";
         }
+        finally
+        {
+            if (_run == run)
+                RefreshChargeStates();   // the features, or why there are none
+        }
     }
 
     private void OnViewOptionChanged(object sender, RoutedEventArgs e)
@@ -471,6 +503,7 @@ public partial class MainWindow : Window
             return;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: ReferenceEquals(sender, HeatLevelCombo));
+        RefreshChargeStates();
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
     }
@@ -481,6 +514,7 @@ public partial class MainWindow : Window
         {
             ChromPlot.Refresh();
             HeatPlot.Refresh();
+            ChargePlot.Refresh();
         }
     }
 
@@ -546,6 +580,9 @@ public partial class MainWindow : Window
         /// <summary>What a .hk file for this run must have been made from.</summary>
         public Features.HkFile.Stamp SearchStamp { get; private init; } = null!;
 
+        /// <summary>The highest charge the run was searched for (Settings may have changed since).</summary>
+        public int SearchMaxCharge { get; private init; }
+
         private PwizMsDataSource Reader { get; }
 
         public static LoadedRun Load(string path, bool centroid, Core.Assignment.DocumentSignalObserver? document,
@@ -573,7 +610,7 @@ public partial class MainWindow : Window
                 return new LoadedRun(index, heatmap.Result!, reader, centroid)
                 {
                     Signals = document?.Result, PeptideLikeSearch = peptideLike, SavedSearch = saved, SearchStamp = stamp,
-                    EnvelopeFinder = envelopeFinder,
+                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge,
                 };
             }
             catch

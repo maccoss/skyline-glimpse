@@ -58,7 +58,7 @@ public static class XicTraces
                     {
                         if (Combined(index, signals, new[] { precursor }, ms1, units, integratedOnly, calibration) is { } t)
                         {
-                            result.Add(new XicTrace($"{Assignment.PeakLabels.Precursor(precursor, "")} ({peptide.Protein.Name})",
+                            result.Add(new XicTrace($"{Assignment.PeakLabels.Precursor(precursor)} ({peptide.Protein.Name})",
                                 t.T, t.Y, precursor));
                         }
                     }

@@ -32,6 +32,12 @@ public sealed record LabelOptions
     /// <summary>When set, used instead of the document's tolerances for every match.</summary>
     public MzTolerance? ToleranceOverride { get; init; }
 
+    /// <summary>
+    /// When set, MS1 precursors also claim their isotopes past the document's while the signal is there
+    /// (see <see cref="Ms1IsotopeExtension"/>); null keeps to the document's isotopes.
+    /// </summary>
+    public Ms1IsotopeExtension? Ms1Extension { get; init; }
+
     public static LabelOptions Default { get; } = new();
 }
 
@@ -137,16 +143,34 @@ public static class SpectrumAnnotator
                     : options.Source == LabelSource.DocumentTransitions ? settings.ProductTolerance
                     : settings.IonMatchTolerance);
             var matchedPeaks = new HashSet<int>();
-            foreach (var ion in ions)
+            bool Match(TheoreticalIon ion)
             {
                 var (lo, hi) = tolerance.WindowAt(ion.Mz);
                 var peak = spectrum.MostIntenseIn(lo, hi);
                 if (peak < 0)
-                    continue;
+                    return false;
                 a.MatchedIons++;
                 var ppm = (spectrum.Mz[peak] - ion.Mz) / ion.Mz * 1e6;
                 (byPeak[peak] ??= new List<PeakMatch>()).Add(new PeakMatch(a, ion, ppm));
                 matchedPeaks.Add(peak);
+                return true;
+            }
+            var lastFound = false;
+            var last = level <= 1 ? Ms1Isotopes.Last(ions) : null;
+            foreach (var ion in ions)
+            {
+                if (Match(ion) && ion == last)
+                    lastFound = true;
+            }
+            // Isotopes past the document's while each is there, from the document's last isotope on.
+            if (lastFound && options.Ms1Extension is { } extension)
+            {
+                foreach (var ion in extension.Beyond(precursor.Mz, precursor.Charge, last!.Value))
+                {
+                    a.TheoreticalIons++;
+                    if (!Match(ion))
+                        break;
+                }
             }
             a.ExplainedIntensity = matchedPeaks.Sum(p => spectrum.Intensity[p]);
             if (a.Library is { Mz.Length: > 0 } lib && level >= 2)
@@ -183,12 +207,9 @@ public static class SpectrumAnnotator
         a.Library = library?.Find(precursor.ModifiedSequence, precursor.Charge);
 
         if (msLevel <= 1)
-        {
-            var isotopes = precursor.Transitions.Where(t => t.IsPrecursor).Select(ToIon).ToList();
-            return isotopes.Count > 0 ? isotopes : Fragments.PrecursorIsotopes(precursor.Mz, precursor.Charge);
-        }
+            return Ms1Isotopes.Document(precursor);
 
-        var documentIons = precursor.Transitions.Where(t => !t.IsPrecursor).Select(ToIon).ToList();
+        var documentIons = precursor.Transitions.Where(t => !t.IsPrecursor).Select(Ms1Isotopes.ToIon).ToList();
         if (options.Source == LabelSource.DocumentTransitions)
             return documentIons;
 
@@ -217,12 +238,6 @@ public static class SpectrumAnnotator
         if (options.IncludePrecursor)
             ions.Add(new TheoreticalIon(precursor.Mz, IonType.Precursor, 0, precursor.Charge, "p" + new string('+', precursor.Charge)));
         return ions;
-    }
-
-    private static TheoreticalIon ToIon(DocTransition t)
-    {
-        var (type, ordinal, label) = Fragments.ParseSkylineFragment(t.FragmentIon, t.ProductCharge);
-        return new TheoreticalIon(t.ProductMz, type, ordinal, t.ProductCharge, label);
     }
 
     /// <summary>

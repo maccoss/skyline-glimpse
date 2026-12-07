@@ -58,6 +58,7 @@ public partial class SettingsWindow : Window
         ShowAlphas(settings.IonCalibration);
         AlphaGrid.ItemsSource = _alphas;
         PeptideLikeChargeCheck.IsChecked = settings.PeptideLikeMs1MinCharge >= 2;
+        ExtendIsotopesCheck.IsChecked = settings.ExtendMs1Isotopes;
         LabelDecimalsBox.Text = settings.PeptideLikeLabelDecimals.ToString(Inv);
         MaxChargeBox.Text = settings.HardklorMaxCharge.ToString(Inv);
         DepthBox.Text = settings.HardklorDepth.ToString(Inv);
@@ -151,6 +152,7 @@ public partial class SettingsWindow : Window
             Figures = figures,
             IonCalibration = entries,
             PeptideLikeMs1MinCharge = PeptideLikeChargeCheck.IsChecked == true ? 2 : 1,
+            ExtendMs1Isotopes = ExtendIsotopesCheck.IsChecked == true,
             PeptideLikeLabelDecimals = decimals,
             HardklorMaxCharge = maxCharge,
             HardklorDepth = depth,

@@ -350,19 +350,52 @@ public class PeakLabelTests
         var light = new DocPrecursor(peptide, "VYAMC[+57.021464]QIK", 2, 506.7514, "light", null);
         var heavy = new DocPrecursor(peptide, "VYAMC[+57.021464]QIK[+8.014199]", 3, 340.5, "heavy", null);
 
-        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.Precursor(light, "M"));
-        Assert.Equal("VYAMC[+57]QIK 2+ M+1", PeakLabels.Precursor(light, "M+1"));
-        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.Precursor(light, ""));
-        Assert.Equal("VYAMC[+57]QIK heavy 3+ M+2", PeakLabels.Precursor(heavy, "M+2"));
+        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.Precursor(light));
+        Assert.Equal("VYAMC[+57]QIK heavy 3+", PeakLabels.Precursor(heavy));
 
         var owner = new Glimpse.Core.Assignment.PrecursorAnnotation(light);
-        var isotope = new PeakMatch(owner, new Glimpse.Core.Chemistry.TheoreticalIon(507.25, Glimpse.Core.Chemistry.IonType.Precursor, 1, 2, "M+1"), 1.0);
+        var heavyOwner = new Glimpse.Core.Assignment.PrecursorAnnotation(heavy);
         var y7 = new PeakMatch(owner, new Glimpse.Core.Chemistry.TheoreticalIon(800.4, Glimpse.Core.Chemistry.IonType.Y, 7, 1, "y7"), 1.0);
-        Assert.Equal("VYAMC[+57]QIK 2+ M+1", PeakLabels.For(isotope, msLevel: 1));
-        Assert.Equal("M+1", PeakLabels.For(isotope, msLevel: 2));    // MS2 keeps the short names
+        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.For(Isotope(owner, "M"), msLevel: 1));
+        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.For(Isotope(owner, ""), msLevel: 1));
+        Assert.Equal("VYAMC[+57]QIK heavy 3+", PeakLabels.For(Isotope(heavyOwner, "M"), msLevel: 1));
+        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.For(Isotope(owner, "M"), msLevel: 0));
+        Assert.Equal("M+1", PeakLabels.For(Isotope(owner, "M+1"), msLevel: 2));    // MS2 keeps the short names
         Assert.Equal("y7", PeakLabels.For(y7, msLevel: 2));
         Assert.Equal("y7", PeakLabels.For(y7, msLevel: 1));
     }
+
+    [Fact]
+    public void Ms1LabelsOnlyTheMonoisotopicPeak()
+    {
+        var protein = new DocProtein("sp|O95487|SC24B_HUMAN", null, null, null);
+        var a = new Glimpse.Core.Assignment.PrecursorAnnotation(new DocPrecursor(
+            new DocPeptide(protein, "VYAMCQIK", "VYAMC[+57.021464]QIK", null), "VYAMC[+57.021464]QIK", 2, 506.7514, "light", null));
+        var b = new Glimpse.Core.Assignment.PrecursorAnnotation(new DocPrecursor(
+            new DocPeptide(protein, "LMSPTGGR", "LMSPTGGR", null), "LMSPTGGR", 2, 409.7, "light", null));
+
+        // The other isotopes still match (they color the peak) but carry no label.
+        Assert.Null(PeakLabels.For(Isotope(a, "M+1"), msLevel: 1));
+        Assert.Null(PeakLabels.For(Isotope(a, "M+2"), msLevel: 1));
+        Assert.Null(PeakLabels.For(Isotope(a, "M-1"), msLevel: 1));
+        Assert.Null(PeakLabels.ForPeak(new[] { Isotope(a, "M+1") }, 1, all: false));
+        Assert.Null(PeakLabels.ForPeak(new[] { Isotope(a, "M+1"), Isotope(b, "M+2") }, 1, all: true));
+
+        // A's M+1 on B's monoisotopic peak: the peak is labeled B, starred for the other match.
+        var shared = new[] { Isotope(a, "M+1"), Isotope(b, "M") };
+        Assert.Equal("LMSPTGGR 2+*", PeakLabels.ForPeak(shared, 1, all: false));
+        Assert.Equal("LMSPTGGR 2+", PeakLabels.ForPeak(shared, 1, all: true));
+        Assert.Equal("VYAMC[+57]QIK 2+", PeakLabels.ForPeak(new[] { Isotope(a, "M") }, 1, all: false));
+        Assert.Equal("VYAMC[+57]QIK 2+/LMSPTGGR 2+",
+            PeakLabels.ForPeak(new[] { Isotope(a, "M"), Isotope(b, "M+1"), Isotope(b, "M"), Isotope(a, "M") }, 1, all: true));
+
+        // MS2 keeps every label.
+        Assert.Equal("M+1/M+2", PeakLabels.ForPeak(new[] { Isotope(a, "M+1"), Isotope(b, "M+2") }, 2, all: true));
+        Assert.Equal("M+1*", PeakLabels.ForPeak(new[] { Isotope(a, "M+1"), Isotope(b, "M+2") }, 2, all: false));
+    }
+
+    private static PeakMatch Isotope(Glimpse.Core.Assignment.PrecursorAnnotation owner, string label) =>
+        new(owner, new Glimpse.Core.Chemistry.TheoreticalIon(500, Glimpse.Core.Chemistry.IonType.Precursor, 0, owner.Precursor.Charge, label), 1.0);
 
     [Fact]
     public void ModificationMassesAreRoundedToTheNearestDalton()

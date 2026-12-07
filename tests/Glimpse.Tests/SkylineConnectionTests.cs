@@ -49,6 +49,12 @@ internal sealed class FakeSkylineServer : IDisposable
             {
                 return;
             }
+            catch (IOException)
+            {
+                // "The pipe is being closed": a client that gave up hung up while connecting. Serve the next one;
+                // an exception here would end the server thread and crash the test host.
+                continue;
+            }
             using var ms = new MemoryStream();
             var buffer = new byte[65536];
             try
@@ -412,9 +418,26 @@ public sealed class AdvertisedConnectionTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "other.json"), "{\"pipe_name\":\"ignored\"}");
 
         // The unreadable newest file is skipped; the newest readable one wins.
-        Assert.Equal("SkylineMcpJson-new", SkylineConnection.FromArguments(Array.Empty<string>(), null, _dir)!.PipeName);
-        // A data-file argument is not a connection either.
-        Assert.Equal("SkylineMcpJson-new", SkylineConnection.FromArguments(new[] { old }, null, _dir)!.PipeName);
-        Assert.Equal("SkylineMcpJson-x", SkylineConnection.FromArguments(new[] { "x" }, null, _dir)!.PipeName);
+        var advertised = SkylineConnection.FromArguments(Array.Empty<string>(), null, _dir)!;
+        Assert.Equal("SkylineMcpJson-new", advertised.PipeName);
+        Assert.True(advertised.IsAdvertised);
+        var fromTool = SkylineConnection.FromArguments(new[] { "x" }, null, _dir)!;
+        Assert.Equal("SkylineMcpJson-x", fromTool.PipeName);
+        Assert.False(fromTool.IsAdvertised);
+    }
+
+    [Fact]
+    public void AFileOrFolderToOpenIsNeitherAConnectionNorAskForAnAdvertisedOne()
+    {
+        // Started from the Start Menu or Explorer with a data file, a Bruker .d folder or a .sky: standalone,
+        // even with a Skyline advertised.
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "connection-1.json"), "{\"pipe_name\":\"SkylineMcpJson-new\"}");
+        var file = Path.Combine(_dir, "run.raw");
+        File.WriteAllText(file, "");
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "run.d")).FullName;
+        Assert.Null(SkylineConnection.FromArguments(new[] { file }, null, _dir));
+        Assert.Null(SkylineConnection.FromArguments(new[] { folder }, null, _dir));
+        Assert.Null(SkylineConnection.FromArguments(new[] { " " }, null, _dir));
     }
 }

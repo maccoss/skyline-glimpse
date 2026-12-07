@@ -15,7 +15,8 @@ namespace Glimpse.Core.Assignment;
 /// </summary>
 /// <remarks>
 /// A precursor's claims are its document transitions (MS1: its precursor isotope transitions, or M to
-/// M+2 when it has none; MS2: its fragment transitions, in the scans Skyline extracts it from by the
+/// M+2 when it has none, and with an <see cref="Ms1IsotopeExtension"/> the isotopes past those while their
+/// signal is there; MS2: its fragment transitions, in the scans Skyline extracts it from by the
 /// document's isolation scheme) inside the document's extraction tolerance.
 /// It claims signal only inside Skyline's integrated peak in this file; the XIC extends
 /// <see cref="XicMarginMinutes"/> beyond it so the peak can be seen in context.
@@ -49,8 +50,12 @@ public sealed class DocumentSignalObserver : IScanObserver
     /// <param name="xicMarginMinutes">How far beyond each integrated peak to extract the XIC.</param>
     /// <param name="mzBinTh">Heatmap row height, matching the intensity heatmap.</param>
     /// <param name="maxColumns">Heatmap RT columns, matching the intensity heatmap.</param>
+    /// <param name="ms1Extension">
+    /// When set, MS1 precursors also claim their isotopes past the document's while the signal is there (in the
+    /// XIC, the claims and the assigned signal alike); null keeps to the document's isotopes.
+    /// </param>
     public DocumentSignalObserver(DocumentModel document, string fileName, DocumentSettings settings,
-        double xicMarginMinutes = 1.0, double mzBinTh = 1.0, int maxColumns = 2000)
+        double xicMarginMinutes = 1.0, double mzBinTh = 1.0, int maxColumns = 2000, Ms1IsotopeExtension? ms1Extension = null)
     {
         _fileName = fileName;
         XicMarginMinutes = xicMarginMinutes;
@@ -72,12 +77,16 @@ public sealed class DocumentSignalObserver : IScanObserver
                 first.Copies.Add(p);
                 continue;
             }
-            var ms1 = p.Transitions.Where(t => t.IsPrecursor).Select(t => t.ProductMz).ToList();
-            if (ms1.Count == 0)
-                ms1 = Fragments.PrecursorIsotopes(p.Mz, p.Charge).Select(i => i.Mz).ToList();
+            var isotopes = Ms1Isotopes.Document(p);
+            var ms1 = isotopes.Select(i => i.Mz).ToList();
             var ms2 = p.Transitions.Where(t => !t.IsPrecursor).Select(t => t.ProductMz).ToList();
             var f = new FilePrecursor(p, peak.Start, peak.End,
                 Windows(ms1, settings.PrecursorTolerance), Windows(ms2, settings.ProductTolerance));
+            if (ms1Extension is not null && Ms1Isotopes.Last(isotopes) is { } last)
+            {
+                f.Ms1Last = settings.PrecursorTolerance.WindowAt(last.Mz);
+                f.Ms1Beyond = Windows(ms1Extension.Beyond(p.Mz, p.Charge, last).Select(i => i.Mz).ToList(), settings.PrecursorTolerance);
+            }
             byMolecule.Add(key, f);
             list.Add(f);
         }
@@ -124,7 +133,7 @@ public sealed class DocumentSignalObserver : IScanObserver
         {
             AdvanceActive(rt);
             foreach (var f in _active)
-                inPeak += Extract(spectrum, f, f.Ms1, f.Ms1Xic, f.Ms1Claims, rt, countMs1Bins: true);
+                inPeak += Extract(spectrum, f, f.Ms1, f.Ms1Xic, f.Ms1Claims, rt, countMs1Bins: true, beyond: f.Ms1Beyond);
         }
         else if (h.MsLevel >= 2 && IsolationScheme.RangeFor(_scheme, h) is { } range)
         {
@@ -185,15 +194,17 @@ public sealed class DocumentSignalObserver : IScanObserver
     /// <summary>
     /// XIC point for one precursor in one scan, and its claims when the scan is inside its peak (each
     /// claimed peak recorded, so a summed XIC can count a peak once however many precursors claim it).
-    /// Returns 1 when the precursor counts as present in the spectrum.
+    /// Returns 1 when the precursor counts as present in the spectrum. <paramref name="beyond"/> are the MS1
+    /// isotopes past the document's, taken in order while each has a peak, once the document's last isotope has one.
     /// </summary>
-    private int Extract(SpectrumData spectrum, FilePrecursor f, (double Lo, double Hi)[] windows, XicBuilder xic, ClaimBuilder claims, double rt, bool countMs1Bins)
+    private int Extract(SpectrumData spectrum, FilePrecursor f, (double Lo, double Hi)[] windows, XicBuilder xic, ClaimBuilder claims, double rt,
+        bool countMs1Bins, (double Lo, double Hi)[]? beyond = null)
     {
         var mzs = spectrum.Mz;
         var intensities = spectrum.Intensity;
         var inside = rt >= f.Start && rt <= f.End;
         double sum = 0;
-        foreach (var (lo, hi) in windows)
+        void Take(double lo, double hi)
         {
             for (var i = SpectrumData.LowerBound(mzs, lo); i < mzs.Length && mzs[i] <= hi; i++)
             {
@@ -201,8 +212,19 @@ public sealed class DocumentSignalObserver : IScanObserver
                 if (inside)
                 {
                     _stamp[i] = _generation;
-                    claims.Add(spectrum.Header.Index, i, (float)intensities[i]);
+                    claims.Add(spectrum.Header.Index, i, (float)intensities[i], (float)mzs[i]);
                 }
+            }
+        }
+        foreach (var (lo, hi) in windows)
+            Take(lo, hi);
+        if (beyond is { Length: > 0 } && f.Ms1Last is { } last && HasPeak(mzs, last.Lo, last.Hi))
+        {
+            foreach (var (lo, hi) in beyond)
+            {
+                if (!HasPeak(mzs, lo, hi))
+                    break;
+                Take(lo, hi);
             }
         }
         if (windows.Length > 0)
@@ -273,6 +295,12 @@ public sealed class DocumentSignalObserver : IScanObserver
     private static (double, double)[] Windows(List<double> mzs, MzTolerance tolerance) =>
         mzs.Where(double.IsFinite).Select(tolerance.WindowAt).ToArray();
 
+    private static bool HasPeak(double[] mzs, double lo, double hi)
+    {
+        var i = SpectrumData.LowerBound(mzs, lo);
+        return i < mzs.Length && mzs[i] <= hi;
+    }
+
     private sealed class FilePrecursor
     {
         public FilePrecursor(DocPrecursor precursor, double start, double end, (double, double)[] ms1, (double, double)[] ms2)
@@ -297,6 +325,12 @@ public sealed class DocumentSignalObserver : IScanObserver
 
         public (double Lo, double Hi)[] Ms2 { get; }
 
+        /// <summary>The window of the document's last MS1 isotope, when isotopes past it are looked for.</summary>
+        public (double Lo, double Hi)? Ms1Last { get; set; }
+
+        /// <summary>MS1 isotopes past the document's, in order, looked for while each is there; null for none.</summary>
+        public (double Lo, double Hi)[]? Ms1Beyond { get; set; }
+
         public XicBuilder Ms1Xic { get; } = new();
 
         public XicBuilder Ms2Xic { get; } = new();
@@ -310,16 +344,18 @@ public sealed class DocumentSignalObserver : IScanObserver
     {
         private List<long>? _peaks;
         private List<float>? _intensities;
+        private List<float>? _mzs;
 
-        public void Add(int scan, int peak, float intensity)
+        public void Add(int scan, int peak, float intensity, float mz)
         {
             (_peaks ??= new List<long>()).Add(PeakClaims.Key(scan, peak));
             (_intensities ??= new List<float>()).Add(intensity);
+            (_mzs ??= new List<float>()).Add(mz);
         }
 
         public PeakClaims Build() => _peaks is null
             ? PeakClaims.Empty
-            : new PeakClaims(_peaks.ToArray(), _intensities!.ToArray());
+            : new PeakClaims(_peaks.ToArray(), _intensities!.ToArray()) { Mz = _mzs!.ToArray() };
     }
 
     private sealed class XicBuilder
@@ -382,6 +418,13 @@ public sealed record PrecursorXic(DocPrecursor Precursor, int[] Ms1Scans, float[
 public sealed record PeakClaims(long[] Peaks, float[] Intensities)
 {
     public static PeakClaims Empty { get; } = new(Array.Empty<long>(), Array.Empty<float>());
+
+    /// <summary>
+    /// Each claimed peak's m/z (single precision), so a peak can be recognized by its m/z where its position in
+    /// the scan is not known (an isotope envelope read back from a .hk file keeps its base peak's m/z only).
+    /// Empty when not recorded.
+    /// </summary>
+    public float[] Mz { get; init; } = Array.Empty<float>();
 
     public static long Key(int scan, int peak) => ((long)scan << 32) | (uint)peak;
 

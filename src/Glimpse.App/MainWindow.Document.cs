@@ -23,6 +23,9 @@ public partial class MainWindow
     private bool _selectionPollBusy;
     private CancellationTokenSource? _documentPassCts;
 
+    /// <summary>Drops signals measured against a document or isotope setting that has since changed.</summary>
+    private readonly DocumentSignalsGate _signalsGate = new();
+
     /// <summary>The peptides currently selected (from Skyline or the tree), in document order.</summary>
     private IReadOnlyList<DocPeptide> _selectedPeptides = Array.Empty<DocPeptide>();
 
@@ -53,6 +56,7 @@ public partial class MainWindow
             DocumentText.Text = "Step 1 of 3: listing the document's result files...";
             var files = await Task.Run(() => SkylineDocumentLoader.LoadResultFiles(skyline, documentPath, App.WriteLog));
             _document = new DocumentModel(documentPath, Array.Empty<DocProtein>(), files);
+            _signalsGate.InputsChanged();
             AddResultFiles(_document);
 
             DocumentText.Text = $"Step 2 of 3: reading targets and transitions ({files.Count:N0} result files listed)...";
@@ -78,6 +82,7 @@ public partial class MainWindow
             _document = model;
             _settings = settings;
             _library = library;
+            _signalsGate.InputsChanged();
             _candidates = new SpectrumCandidates(model.Precursors, settings.IsolationScheme);
             _peakLoads.Clear();
             DocumentTree.ItemsSource = model.Proteins;
@@ -89,6 +94,7 @@ public partial class MainWindow
                 + $". Extraction: MS1 {settings.PrecursorTolerance.Describe()}, MS2 {settings.ProductTolerance.Describe()}.";
             DocumentText.ToolTip = model.DocumentPath;
             App.WriteLog($"Document read in {clock.Elapsed.TotalSeconds:0.0} s: {DocumentText.Text}");
+            UpdateDocumentControls();
             StartSelectionPolling(skyline);
         }
         catch (Exception ex)
@@ -138,8 +144,15 @@ public partial class MainWindow
         var fileName = ResultFileNameFor(path);
         if (fileName is null || !_document.HasPeaksFor(fileName))
             return null;
-        return new DocumentSignalObserver(_document, fileName, _settings);
+        return new DocumentSignalObserver(_document, fileName, _settings, ms1Extension: Ms1Extension);
     }
+
+    /// <summary>Hardklor's averagine distributions, shared by every annotation and document pass.</summary>
+    private static readonly Lazy<Features.AveragineIsotopeModel> IsotopeModel = new(() => new Features.AveragineIsotopeModel(new Pwiz.PwizEnvelopeModel()));
+
+    /// <summary>MS1 isotopes past the document's, when the setting asks for them; null keeps to the document's.</summary>
+    private Ms1IsotopeExtension? Ms1Extension =>
+        _glimpseSettings.ExtendMs1Isotopes ? new Ms1IsotopeExtension(IsotopeModel.Value) : null;
 
     private readonly Dictionary<string, Task> _peakLoads = new(StringComparer.OrdinalIgnoreCase);
 
@@ -209,6 +222,7 @@ public partial class MainWindow
         var run = _run;
         if (run is null)
             return;
+        var stamp = _signalsGate.Begin();
         var observer = CreateDocumentObserver(run.Index.FilePath);
         if (observer is null)
             return;
@@ -223,6 +237,9 @@ public partial class MainWindow
         try
         {
             var signals = await Task.Run(() => run.RunDocumentPass(observer, progress, cts.Token), cts.Token);
+            // The document or isotope setting changed while this pass ran: whatever changed it measures again.
+            if (!_signalsGate.IsCurrent(stamp))
+                return;
             run.Signals = signals;
             App.WriteLog($"Document pass over {run.Index.FilePath} in {clock.Elapsed.TotalSeconds:0.0} s");
             if (!ReferenceEquals(run, _run))
@@ -230,6 +247,7 @@ public partial class MainWindow
             ReportSignals(run);
             RefreshChromatogram(autoscale: false);
             RefreshHeatmap(autoscale: false);
+            RefreshChargeStates();
             if (_currentScan >= 0)
                 _ = ShowSpectrumAsync(_currentScan);
         }

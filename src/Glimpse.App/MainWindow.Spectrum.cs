@@ -113,6 +113,7 @@ public partial class MainWindow
         Types = new HashSet<IonType>(_labelTypes),
         Charges = new HashSet<int>(_labelCharges),
         IncludePrecursor = _labelPrecursor,
+        Ms1Extension = Ms1Extension,
     };
 
     private void OnLabelOptionChanged(object sender, RoutedEventArgs e)
@@ -240,13 +241,9 @@ public partial class MainWindow
                 }
                 var shown = _focused is null ? matches : matches.Where(m => m.Owner == _focused).ToList();
                 colors[i] = owners.Count > 1 && _focused is null ? PeptideColors.Shared : PeptideColor(shown[0].Owner.Precursor.Peptide);
-                if (labels is not null)
-                {
-                    var text = duplicates
-                        ? string.Join("/", shown.Select(m => PeakLabels.For(m, h.MsLevel)).Distinct())
-                        : PeakLabels.For(shown[0], h.MsLevel) + (shown.Count > 1 ? "*" : "");
+                // In MS1 only a precursor's monoisotopic peak is labeled; its other isotopes are colored only.
+                if (labels is not null && PeakLabels.ForPeak(shown, h.MsLevel, duplicates) is { } text)
                     labels[i] = showMz ? $"{text} {s.Mz[i]:0.000}" : text;
-                }
             }
             // Peptide-like envelopes no document peptide explains: their peaks a peptide does not already color,
             // and a label at the base peak (monoisotopic m/z, then charge).

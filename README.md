@@ -114,6 +114,31 @@ mass, charge, intensity, base peak m/z, correlation, m/z range, the persistent f
 scan's peptide-like signal. It is replaced when the raw file or the search settings change. For the run above
 it is 396 MB, written in 4 s and read in 5 s.
 
+### Charge states
+
+The tab beside Heatmap shows the run's persistent peptide-like MS1 features (Hardklor envelopes linked across
+scans by Kronik, as above) by charge state, from 1+ up to Hardklor's highest charge, as bars: the **number of
+features**, or their **total signal**. Each bar is split into features assigned to a document peptide (green,
+the Assigned trace's color) and those without one (black, as the spectrum draws them), stacked or side by side.
+With no Skyline document every feature is unassigned. Hovering over a bar gives its numbers.
+
+- **Assigned** means the document claims the base peak of the feature's most intense envelope (Kronik's seed,
+  its apex) in that scan: the peak is one of a precursor's MS1 isotope transitions (M to M+2 when the
+  document has none), inside the document's extraction tolerance and Skyline's integrated peak. These are the
+  peaks the Assigned trace and the assigned-fraction heatmap count, and it is the spectrum's own test applied
+  at the apex: in the spectrum at that scan the envelope is drawn in a peptide's color, not in black. A
+  feature whose apex falls outside Skyline's integration boundaries is unassigned even when the peptide claims
+  its tails. The peak is matched by its m/z, which the document pass records with each claim, so a search read
+  back from a `.hk` file is assigned the same way.
+- **Total signal** sums, over the scans a feature was found in, its envelope's intensity as Hardklor reports it
+  (the model distribution scaled to the observed peaks), in the chosen Units. Ions convert each scan with its
+  own injection time and analyzer α; a feature with a scan that has no injection time has no ion count and is
+  left out of the sums (the summary line says how many).
+- Only MS1 features count. DIA window features are fragment ions, mostly 1+, linked within each isolation
+  window, so their charge states say nothing about the run's peptides. 1+ features are shown even when Settings
+  restrict the Peptide-like trace to multiply charged envelopes: singly charged signal is mostly not peptides,
+  which is what this view shows.
+
 ### Heatmaps
 
 m/z by retention time, for MS1 (peaks binned by m/z) or MS2 (each scan's signal across its isolation
@@ -137,8 +162,11 @@ window). Click any cell to open that spectrum. Three values can be shown:
 ### Annotated spectra
 
 - **Every document peptide in the spectrum is labeled**, its peaks colored by peptide. In MS1, a
-  precursor isotope names its peptide and charge ("AGYVLHR 2+ M+2"); in MS2, fragments carry their ion
-  names ("y7", "b4++"). A peak that matches more than one ion is marked with `*`, and the hover tooltip
+  precursor's isotope peaks are all colored as its own, and its monoisotopic peak is labeled with its
+  peptide and charge ("AGYVLHR 2+"), as peptide-like envelopes are; in MS2, fragments carry their ion
+  names ("y7", "b4++"). A precursor's MS1 isotopes are the ones the document extracts (M to M+2 with
+  Skyline's usual Count 3); Settings can extend them past that while the signal is there. A peak that
+  matches more than one ion is marked with `*`, and the hover tooltip
   lists every owner. A peptide listed under several proteins is one peptide here: labeled, listed and
   counted once.
 - **The legend** lists the peptides in the spectrum with the share of signal each explains. Click one
@@ -153,11 +181,12 @@ window). Click any cell to open that spectrum. Three values can be shown:
 *The DIA scan above, zoomed: each fragment is colored by its peptide and named by its ion, and the
 legend gives each peptide's share of the scan's signal and the number of its ions matched.*
 
-![Zoomed MS1 spectrum: precursor isotope peaks labeled with peptide, charge and isotope](docs/images/spectrum-ms1-labels.png)
+![Zoomed MS1 spectrum: precursor isotope peaks colored by peptide, each envelope labeled at its monoisotopic peak](docs/images/spectrum-ms1-labels.png)
 
 *An MS1 spectrum at 14.80 min, zoomed to 655-672 m/z: the isotope envelopes of KANLQIDQINTDLNER 3+,
-LASTLVHLGEYQAAVDGAR 3+ and ALQQYTLEPSEKPFDLK 3+ (peaks 0.33 m/z apart), each peak named by its
-peptide, charge and isotope. Gray peaks belong to no document peptide.*
+LASTLVHLGEYQAAVDGAR 3+ and ALQQYTLEPSEKPFDLK 3+ (peaks 0.33 m/z apart), colored by peptide.
+(Screenshot from an earlier version, which also named every isotope peak; each envelope is now labeled
+once, at its monoisotopic peak.) Gray peaks belong to no document peptide.*
 
 ### Properties panel
 
@@ -192,7 +221,7 @@ the whole run or spectrum, with intensity from zero.
 
 ### Settings
 
-*Settings...* on the toolbar opens two tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
+*Settings...* on the toolbar opens these tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
 
 - **Plots:** font sizes (axis titles, tick labels, legend, spectrum peak labels), the axis frame and
   tick sizes, and the line widths of the TIC, XICs and spectrum sticks. Text and lines grow with a larger
@@ -214,6 +243,14 @@ the whole run or spectrum, with intensity from zero.
   Add or edit rows for other instruments; the name must match the instrument shown in the Properties
   panel. A scan from an analyzer without a row, or from a file whose instrument model is unknown, uses
   α 1: ions are intensity x injection time / 1000.
+- **Document peptides:** whether an MS1 precursor also claims isotopes past the ones the Skyline
+  document extracts (off by default, as Skyline). When on, Glimpse continues from the document's last
+  isotope to M+3, M+4, and so on, as long as each has a peak within the precursor tolerance and Hardklor's
+  averagine model expects it at 1% or more of the most abundant isotope. It stops at the first missing
+  peak, and does not start when the document's last isotope has no peak, which is how Hardklor keeps an
+  envelope's peaks. The extra isotopes count as assigned signal and add to the precursor's MS1 XIC; only
+  the monoisotopic peak is labeled. Changing it measures the open file's document signals again.
+- **Peptide-like:** the Hardklor and Kronik search settings (see [Peptide-like signal](#peptide-like-signal)).
 
 ## Speed
 
@@ -240,9 +277,32 @@ Requires Skyline-daily, the .NET 10.0 Desktop Runtime, and Windows 10 version 20
 
 Glimpse connects to the document it was launched from and opens the replicate Skyline is showing.
 Every data file imported into the document is listed under *File* (grayed when it is not on disk),
-so any replicate is one pick away. Glimpse also runs on its own: `SkylineGlimpse.exe <data file>`, or Open file... in the window.
+so any replicate is one pick away.
 
 Glimpse reads Thermo `.raw`, mzML and mzXML for now (see [Vendor readers](#vendor-readers)).
+
+### Without Skyline: the Start Menu
+
+Glimpse also runs on its own, the way Skyline-PRISM does. Install the tool in Skyline once (above),
+start it from the Tools menu, and click **Add to Start Menu** at the right of the toolbar. From then on
+*Start > MacCoss Lab, UW > Skyline Glimpse* opens Glimpse with no Skyline running. A Skyline tool zip
+has no install step of its own, and Skyline keeps its tools in its program folder, which moves with
+every Skyline update; Glimpse points the shortcut at the new folder each time it starts from the Tools
+menu, so the shortcut survives updates.
+
+Started that way (or as `SkylineGlimpse.exe <data file or .sky>`):
+
+- **Open file...** browses a data file on its own: chromatograms, heatmaps and spectra, with its
+  [peptide-like](#peptide-like-signal) isotope envelopes labeled by monoisotopic m/z and charge.
+  What needs a document (XICs, assigned signal, document labels, Follow Skyline) is grayed, and its
+  tooltip says why.
+- **Open document...** opens a Skyline document (`.sky`). Glimpse runs the installed Skyline-daily (or
+  Skyline) in the background, with no window, the way `SkylineRunner.exe` does, to export the same
+  reports the Tools menu path reads: the document comes out exactly as Skyline sees it, peaks and all.
+  One Skyline start exports all three reports (2.5 s for an 87-replicate document), then Glimpse opens
+  the document's first result file found on disk. It adds its reports (*Glimpse Files*, *Glimpse
+  Transitions*, *Glimpse Peaks*) to Skyline's report list and never saves the document. There is no
+  Skyline window to follow, so Follow Skyline stays off.
 
 ## Build
 
@@ -283,7 +343,8 @@ downloaded into the cache once and checked against its recorded size and SHA-256
   without doing anything.
 
 `GLIMPSE_BIG_RAW=<path to a .raw>` (optionally `GLIMPSE_BIG_RAW_MAX=<spectra>`) also times a pass over a
-run of your own.
+run of your own. `GLIMPSE_TEST_SKY=<path to a .sky with results>` reads that document with the installed
+Skyline, as Open document... does (it never saves it).
 
 ### Continuous integration
 
@@ -327,7 +388,7 @@ project.
 | `src/Glimpse.Library` | BiblioSpec `.blib` reader |
 | `src/Glimpse.Plotting` | ScottPlot plottables (spectrum sticks, many-trace XICs) and the figure style |
 | `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz-sharp |
-| `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`) |
+| `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`); reading a closed `.sky` with the installed Skyline; the Start Menu shortcut |
 | `src/Glimpse.App` | WPF window and tool-inf manifest |
 | `tests/Glimpse.Tests` | xUnit, using pwiz's Thermo test files and a fake Skyline that speaks its pipe protocol |
 | `docs/logo` | The icon and logo drawings (SVG); `pwsh build/make-icon.ps1` renders them into `glimpse.ico` and the README logo |

@@ -24,13 +24,20 @@ namespace Glimpse.Skyline;
 /// </remarks>
 public sealed class SkylineConnection
 {
-    private SkylineConnection(string pipeName, TimeSpan timeout)
+    private SkylineConnection(string pipeName, TimeSpan timeout, bool advertised = false)
     {
         PipeName = pipeName;
         Timeout = timeout;
+        IsAdvertised = advertised;
     }
 
     public string PipeName { get; }
+
+    /// <summary>
+    /// True when the connection came from ~/.skyline-mcp rather than from Skyline's Tools menu: the Skyline
+    /// it names may have closed since, so a failure to connect is not worth waiting out.
+    /// </summary>
+    public bool IsAdvertised { get; }
 
     public TimeSpan Timeout { get; }
 
@@ -42,9 +49,10 @@ public sealed class SkylineConnection
     public TimeSpan RequestTimeout { get; internal set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// The connection named by the tool's first argument (<c>$(SkylineConnection)</c>), or, during
-    /// development, the most recent instance advertised in <c>~/.skyline-mcp/</c>. Null when neither
-    /// exists, which means Glimpse runs standalone.
+    /// The connection named by the tool's first argument (<c>$(SkylineConnection)</c>), or, when Glimpse is
+    /// started with no arguments at all, the most recent instance advertised in <c>~/.skyline-mcp/</c>. Null
+    /// otherwise, which means Glimpse runs standalone: a first argument that is a file or folder on disk (a
+    /// data file or .sky to open) is never a connection, and asks for no advertised one either.
     /// </summary>
     public static SkylineConnection? FromArguments(string[] args, TimeSpan? timeout = null) =>
         FromArguments(args, timeout, AdvertisedDirectory);
@@ -56,7 +64,7 @@ public sealed class SkylineConnection
     internal static SkylineConnection? FromArguments(string[] args, TimeSpan? timeout, string advertisedDirectory)
     {
         var to = timeout ?? TimeSpan.FromSeconds(5);
-        if (args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) && !File.Exists(args[0]))
+        if (args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) && !File.Exists(args[0]) && !Directory.Exists(args[0]))
         {
             var raw = args[0];
             var name = raw.StartsWith(JsonToolConstants.JSON_PIPE_PREFIX, StringComparison.Ordinal)
@@ -64,8 +72,10 @@ public sealed class SkylineConnection
                 : JsonToolConstants.GetJsonPipeName(raw);
             return new SkylineConnection(name, to);
         }
+        if (args.Length > 0)
+            return null;
         var advertised = MostRecentAdvertised(advertisedDirectory);
-        return advertised is null ? null : new SkylineConnection(advertised, to);
+        return advertised is null ? null : new SkylineConnection(advertised, to, advertised: true);
     }
 
     /// <summary>Run one call against Skyline on a fresh pipe.</summary>
