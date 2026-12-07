@@ -107,7 +107,7 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
             Arguments = $"/c \"{EscapeForCmd(_installation.ShortcutPath)}\" CMD{suffix}",
         };
 
-        using var serverStream = new NamedPipeServerStream(inPipeName);
+        using var serverStream = new NamedPipeServerStream(inPipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using (var launcher = Process.Start(psi))
         {
             if (launcher is null)
@@ -115,7 +115,7 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
         }
         // Cancelled before Skyline connects, nothing is stopped: a Skyline that finds no argument pipe within
         // 5 s exits by itself (Program.Start in Skyline).
-        if (!WaitForConnection(serverStream, inPipeName, cancellationToken))
+        if (!WaitForConnection(serverStream, cancellationToken))
             throw new InvalidOperationException($"{_installation.AppName} did not start within {_startupTimeout.TotalSeconds:F0} s.");
 
         // The process on the other end of this command's own pipe: the only Skyline a cancel may stop. The Skyline
@@ -245,52 +245,23 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
         return i == 0 || (i > 0 && line[i - 1] == '\t');
     }
 
-    private bool WaitForConnection(NamedPipeServerStream serverStream, string inPipeName, CancellationToken cancellationToken)
+    /// <summary>
+    /// Wait for Skyline to connect to <paramref name="serverStream"/> (opened asynchronous, so the wait can be
+    /// cancelled): false when it has not within the startup timeout.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    private bool WaitForConnection(NamedPipeServerStream serverStream, CancellationToken cancellationToken)
     {
-        // WaitForConnection cannot time out or be cancelled: wait on a thread, and release it by connecting
-        // to the pipe when giving up.
-        var connected = false;
-        using var done = new ManualResetEventSlim(false);
-        var waiter = new Thread(() =>
-        {
-            try
-            {
-                serverStream.WaitForConnection();
-                connected = true;
-            }
-            catch (Exception)
-            {
-                // Disposed while waiting.
-            }
-            finally
-            {
-                done.Set();
-            }
-        }) { IsBackground = true };
-        waiter.Start();
-        var skylineConnected = false;
+        using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        startup.CancelAfter(_startupTimeout);
         try
         {
-            skylineConnected = done.Wait(_startupTimeout, cancellationToken) && connected;
-            return skylineConnected;
+            serverStream.WaitForConnectionAsync(startup.Token).GetAwaiter().GetResult();
+            return true;
         }
-        finally
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // Our own connection below would set connected: what counts is whether Skyline connected first.
-            if (!skylineConnected)
-            {
-                // Release the waiting thread (also when cancelled) by connecting to the pipe ourselves.
-                try
-                {
-                    using var release = new NamedPipeClientStream(inPipeName);
-                    release.Connect(10);
-                }
-                catch (Exception)
-                {
-                    // Nothing waiting any more.
-                }
-                done.Wait(1000);
-            }
+            return false;   // the timeout, not the caller
         }
     }
 

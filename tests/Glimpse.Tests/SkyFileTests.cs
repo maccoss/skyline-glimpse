@@ -58,12 +58,23 @@ public sealed class SkyFileLoaderTests : IDisposable
 
         public Exception? Fail { get; init; }
 
+        /// <summary>The batch file Skyline was given, in Glimpse's work folder.</summary>
+        public string? Batch { get; private set; }
+
+        /// <summary>When set, a file in the work folder is kept open (as a virus scanner might), so it cannot be removed.</summary>
+        public bool HoldAFileOpen { get; init; }
+
+        public FileStream? Held { get; private set; }
+
         public string Description => "Fake Skyline";
 
         public void Run(IReadOnlyList<string> args, Action<string> log, CancellationToken cancellationToken)
         {
             Runs.Add(args);
             var batch = args.Single()["--batch-commands=".Length..];
+            Batch = batch;
+            if (HoldAFileOpen)
+                Held = new FileStream(Path.Combine(Path.GetDirectoryName(batch)!, "held.tmp"), FileMode.Create, FileAccess.Write, FileShare.None);
             BatchLines.AddRange(File.ReadAllLines(batch));
             string? name = null;
             foreach (var arg in BatchLines.SelectMany(l => l.Split("\" \"")).Select(a => a.Trim('"')))
@@ -102,6 +113,16 @@ public sealed class SkyFileLoaderTests : IDisposable
         Assert.Single(skyline.Runs);
         Assert.Equal(3, skyline.BatchLines.Count);
         Assert.Contains("  Report exported successfully.", log);
+        Assert.Contains(log, l => l.StartsWith("Fake Skyline exported the reports of doc with space.sky in ", StringComparison.Ordinal) && l.EndsWith(" s", StringComparison.Ordinal));
+        Assert.Contains(log, l => l.StartsWith("Read 2 precursors, 2 result files and 3 peaks from doc with space.sky in ", StringComparison.Ordinal));
+
+        // The reports were written in a folder of this read's own, removed afterwards; only that folder.
+        var work = Path.GetDirectoryName(skyline.Batch)!;
+        var parent = Path.Combine(Path.GetTempPath(), "SkylineGlimpse");
+        Assert.Equal(parent, Path.GetDirectoryName(work), ignoreCase: true);
+        Assert.StartsWith($"sky-{Environment.ProcessId}-", Path.GetFileName(work), StringComparison.Ordinal);
+        Assert.False(Directory.Exists(work));
+        Assert.True(Directory.Exists(parent));
 
         var model = doc.Model;
         Assert.Equal(sky, model.DocumentPath);
@@ -192,8 +213,32 @@ public sealed class SkyFileLoaderTests : IDisposable
     public void AMissingDocumentIsNotHandedToSkyline()
     {
         var skyline = new FakeSkyline();
-        Assert.Throws<FileNotFoundException>(() => SkyFileLoader.Load(Path.Combine(_dir, "missing.sky"), skyline));
+        var missing = Path.Combine(_dir, "missing.sky");
+        var error = Assert.Throws<FileNotFoundException>(() => SkyFileLoader.Load(missing, skyline));
+        Assert.Equal($"The Skyline document {missing} does not exist.", error.Message);
+        Assert.Equal(missing, error.FileName);
         Assert.Empty(skyline.Runs);
+    }
+
+    [Fact]
+    public void AWorkFolderThatCannotBeRemovedIsLoggedNotAnError()
+    {
+        var skyline = new FakeSkyline { HoldAFileOpen = true };
+        var log = new List<string>();
+        try
+        {
+            var doc = SkyFileLoader.Load(Sky(), skyline, log.Add);
+
+            Assert.Equal(2, doc.Model.Precursors.Count);
+            var work = Path.GetDirectoryName(skyline.Batch)!;
+            Assert.Contains(log, l => l.StartsWith($"Could not remove {work}: ", StringComparison.Ordinal));
+        }
+        finally
+        {
+            skyline.Held?.Dispose();
+            if (skyline.Batch is { } batch)
+                Directory.Delete(Path.GetDirectoryName(batch)!, recursive: true);
+        }
     }
 
     [Fact]
@@ -257,6 +302,7 @@ public sealed class SkylineAppRunnerTests : IDisposable
     [InlineData(@"C:\Users\A&B\Start Menu\S.appref-ms", @"C:\Users\A^&B\Start^ Menu\S.appref-ms")]
     [InlineData(@"C:\a^b&c", @"C:\a^^b^&c")]   // the caret first, or its escapes are doubled
     [InlineData(@"C:\a^b c", @"C:\a^^b^ c")]
+    [InlineData(@"^a b", @"^^a^ b")]   // a caret at the very start counts too
     public void PathsAreEscapedForCmd(string path, string escaped) => Assert.Equal(escaped, SkylineAppRunner.EscapeForCmd(path));
 
     [Fact]
@@ -477,6 +523,21 @@ public sealed class StandaloneShortcutTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, true);
 
+    /// <summary>The shortcut's own fields, read back with Windows Script Host as Explorer would show them.</summary>
+    private static (string Description, string Icon, string WorkingDirectory) ReadLink(string path)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        try
+        {
+            dynamic link = shell.CreateShortcut(path);
+            return ((string)link.Description, (string)link.IconLocation, (string)link.WorkingDirectory);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
+        }
+    }
+
     private string Exe(string folder)
     {
         var path = Path.Combine(Directory.CreateDirectory(Path.Combine(_dir, folder)).FullName, "SkylineGlimpse.exe");
@@ -497,6 +558,10 @@ public sealed class StandaloneShortcutTests : IDisposable
         Assert.Equal(Path.Combine(_dir, "Start Menu", "Skyline Glimpse.lnk"), path);
         Assert.True(shortcut.Exists);
         Assert.Equal(exe, shortcut.ReadTarget(), ignoreCase: true);
+        var (description, icon, workingDirectory) = ReadLink(path);
+        Assert.Equal("Skyline Glimpse: browse raw data, with or without a Skyline document", description);
+        Assert.Equal(exe + ",0", icon, ignoreCase: true);
+        Assert.Equal(Path.Combine(_dir, "build1"), workingDirectory, ignoreCase: true);
         shortcut.Remove();
         Assert.False(File.Exists(path));
     }
