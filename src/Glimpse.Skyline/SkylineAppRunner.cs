@@ -7,7 +7,9 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 using System.Threading;
 
 namespace Glimpse.Skyline;
@@ -98,9 +100,6 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
         var outPipeName = "SkylineOutputPipe" + suffix;
         log($"{_installation.AppName} {string.Join(" ", args)}");
 
-        // The Skyline started here is not a child of this process (cmd.exe exits at once), so remember the
-        // ones already running, to tell which to stop if the command is cancelled.
-        var preexisting = SkylineProcessIds();
         var psi = new ProcessStartInfo("cmd.exe")
         {
             CreateNoWindow = true,
@@ -114,19 +113,15 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
             if (launcher is null)
                 throw new InvalidOperationException($"Could not start {_installation.AppName}.");
         }
-        bool connected;
-        try
-        {
-            connected = WaitForConnection(serverStream, inPipeName, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancelled while Skyline was still starting: it would go on running with no window.
-            StopStarted(preexisting, log);
-            throw;
-        }
-        if (!connected)
+        // Cancelled before Skyline connects, nothing is stopped: a Skyline that finds no argument pipe within
+        // 5 s exits by itself (Program.Start in Skyline).
+        if (!WaitForConnection(serverStream, inPipeName, cancellationToken))
             throw new InvalidOperationException($"{_installation.AppName} did not start within {_startupTimeout.TotalSeconds:F0} s.");
+
+        // The process on the other end of this command's own pipe: the only Skyline a cancel may stop. The Skyline
+        // started here is not a child of this process (cmd.exe exits at once), and any other Skyline, headless
+        // or not, may belong to the user or to another Glimpse.
+        var skylineProcess = ClientProcessId(serverStream);
 
         using (var writer = new StreamWriter(serverStream))
         {
@@ -140,11 +135,16 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
         using var outPipe = new NamedPipeClientStream(outPipeName);
         try
         {
-            outPipe.Connect((int)_startupTimeout.TotalMilliseconds);
+            outPipe.ConnectAsync((int)_startupTimeout.TotalMilliseconds, cancellationToken).GetAwaiter().GetResult();
         }
         catch (TimeoutException)
         {
             throw new InvalidOperationException($"{_installation.AppName} started but did not open its output pipe.");
+        }
+        catch (OperationCanceledException)
+        {
+            StopSkyline(skylineProcess, log);
+            throw;
         }
 
         // Read on a thread of its own so a Skyline that prints nothing for a long time can still be cancelled.
@@ -187,69 +187,46 @@ public sealed class SkylineAppRunner : ISkylineCommandRunner
         }
         catch (OperationCanceledException)
         {
-            StopStarted(preexisting, log);
+            StopSkyline(skylineProcess, log);
             throw;
         }
         if (errors.Length > 0)
             throw new InvalidOperationException(errors.ToString().Trim());
     }
 
-    private static HashSet<int> SkylineProcessIds()
-    {
-        var ids = new HashSet<int>();
-        foreach (var name in AppNames)
-        {
-            try
-            {
-                foreach (var p in Process.GetProcessesByName(name))
-                {
-                    ids.Add(p.Id);
-                    p.Dispose();
-                }
-            }
-            catch (Exception)
-            {
-                // A process list that cannot be read only means that Skyline cannot be stopped later.
-            }
-        }
-        return ids;
-    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
+
+    /// <summary>The process connected to <paramref name="server"/>, or null when Windows cannot say.</summary>
+    private static int? ClientProcessId(NamedPipeServerStream server) =>
+        GetNamedPipeClientProcessId(server.SafePipeHandle, out var id) ? (int)id : null;
 
     /// <summary>
-    /// Stop the Skyline this command started, and only it: one that was not running before, and has no
-    /// window (one the user has open always has).
+    /// Stop the Skyline that connected to this command's pipe, and nothing else: not a process Windows could
+    /// not name, nor one that is not a Skyline.
     /// </summary>
-    private static void StopStarted(HashSet<int> preexisting, Action<string> log)
+    private void StopSkyline(int? processId, Action<string> log)
     {
-        foreach (var name in AppNames)
+        if (processId is not { } id)
         {
-            Process[] running;
-            try
+            log($"Could not tell which {_installation.AppName} process ran this command; it is left running.");
+            return;
+        }
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            if (!AppNames.Contains(process.ProcessName, StringComparer.OrdinalIgnoreCase))
             {
-                running = Process.GetProcessesByName(name);
+                log($"Not stopping process {id} ({process.ProcessName}): it is not Skyline.");
+                return;
             }
-            catch (Exception)
-            {
-                continue;
-            }
-            foreach (var p in running)
-            {
-                try
-                {
-                    if (preexisting.Contains(p.Id) || p.MainWindowHandle != IntPtr.Zero)
-                        continue;
-                    log($"Stopping the {name} started for this command (process {p.Id}).");
-                    p.Kill(entireProcessTree: true);
-                }
-                catch (Exception)
-                {
-                    // Already gone.
-                }
-                finally
-                {
-                    p.Dispose();
-                }
-            }
+            log($"Stopping the {process.ProcessName} started for this command (process {id}).");
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+            // Already gone.
         }
     }
 

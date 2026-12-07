@@ -241,6 +241,7 @@ public partial class MainWindow
         _document = model;
         _settings = settings;
         _library = library;
+        _signalsGate.InputsChanged();   // a file being read measures this document once it is done
         _candidates = new SpectrumCandidates(model.Precursors, settings.IsolationScheme);
         _peakLoads.Clear();
         ClearTreeSelection();

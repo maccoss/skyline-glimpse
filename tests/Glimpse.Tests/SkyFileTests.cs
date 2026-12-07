@@ -422,13 +422,39 @@ public sealed class SkylineAppRunnerTests : IDisposable
                         cts.Cancel();   // Skyline is still running: its output pipe is open
                 },
                 cts.Token));
-            Assert.Equal(new[] { "Skyline-test --version", "Opening file..." }, log);
+            // The process stopped is the one on the other end of this command's pipe: here the test itself, which
+            // is left alone because it is not a Skyline.
+            Assert.Equal(new[] { "Skyline-test --version", "Opening file...", NotStoppingThisProcess() }, log);
         }
         finally
         {
             holdOpen.Set();
         }
         await skyline;
+    }
+
+    private static string NotStoppingThisProcess()
+    {
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        return $"Not stopping process {Environment.ProcessId} ({self.ProcessName}): it is not Skyline.";
+    }
+
+    [Fact]
+    public async Task CancellingBeforeSkylineOpensItsOutputPipeStopsTheWait()
+    {
+        var (installation, argFile) = Scripted();
+        var skyline = PlaySkyline(argFile, output: null);   // reads its arguments, then stalls
+        using var cts = new CancellationTokenSource();
+        _ = skyline.ContinueWith(_ => cts.Cancel(), TaskScheduler.Default);
+        var log = new List<string>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            new SkylineAppRunner(installation, TimeSpan.FromMinutes(1)).Run(new[] { "--version" }, log.Add, cts.Token));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
+        Assert.Equal(new[] { "Skyline-test --version", NotStoppingThisProcess() }, log);
+        Assert.Equal(new[] { "--version" }, (await skyline).Skip(2));
     }
 
     [Fact]

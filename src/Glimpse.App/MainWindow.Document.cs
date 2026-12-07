@@ -23,6 +23,9 @@ public partial class MainWindow
     private bool _selectionPollBusy;
     private CancellationTokenSource? _documentPassCts;
 
+    /// <summary>Drops signals measured against a document or isotope setting that has since changed.</summary>
+    private readonly DocumentSignalsGate _signalsGate = new();
+
     /// <summary>The peptides currently selected (from Skyline or the tree), in document order.</summary>
     private IReadOnlyList<DocPeptide> _selectedPeptides = Array.Empty<DocPeptide>();
 
@@ -53,6 +56,7 @@ public partial class MainWindow
             DocumentText.Text = "Step 1 of 3: listing the document's result files...";
             var files = await Task.Run(() => SkylineDocumentLoader.LoadResultFiles(skyline, documentPath, App.WriteLog));
             _document = new DocumentModel(documentPath, Array.Empty<DocProtein>(), files);
+            _signalsGate.InputsChanged();
             AddResultFiles(_document);
 
             DocumentText.Text = $"Step 2 of 3: reading targets and transitions ({files.Count:N0} result files listed)...";
@@ -78,6 +82,7 @@ public partial class MainWindow
             _document = model;
             _settings = settings;
             _library = library;
+            _signalsGate.InputsChanged();
             _candidates = new SpectrumCandidates(model.Precursors, settings.IsolationScheme);
             _peakLoads.Clear();
             DocumentTree.ItemsSource = model.Proteins;
@@ -217,6 +222,7 @@ public partial class MainWindow
         var run = _run;
         if (run is null)
             return;
+        var stamp = _signalsGate.Begin();
         var observer = CreateDocumentObserver(run.Index.FilePath);
         if (observer is null)
             return;
@@ -231,6 +237,9 @@ public partial class MainWindow
         try
         {
             var signals = await Task.Run(() => run.RunDocumentPass(observer, progress, cts.Token), cts.Token);
+            // The document or isotope setting changed while this pass ran: whatever changed it measures again.
+            if (!_signalsGate.IsCurrent(stamp))
+                return;
             run.Signals = signals;
             App.WriteLog($"Document pass over {run.Index.FilePath} in {clock.Elapsed.TotalSeconds:0.0} s");
             if (!ReferenceEquals(run, _run))

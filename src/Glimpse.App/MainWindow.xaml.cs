@@ -82,6 +82,8 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "The settings apply now but could not be saved: " + ex.Message, "Glimpse", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         ApplyFigureSettings();
+        if (extendBefore != _glimpseSettings.ExtendMs1Isotopes)
+            _signalsGate.InputsChanged();   // also for a file still being read: it measures again once read
 
         // The peptide-like search runs while a file is read: new Hardklor or Kronik settings need the run read again.
         if (_run is { } run && searchBefore != (HardklorSearch, Linking)
@@ -278,6 +280,7 @@ public partial class MainWindow : Window
             if (_loadCts == cts)
                 ShowPreview(p, Path.GetFileName(path), clock.Elapsed);
         });
+        var signalsStamp = _signalsGate.Begin();
         var documentObserver = CreateDocumentObserver(path);
         try
         {
@@ -289,6 +292,13 @@ public partial class MainWindow : Window
             {
                 run.Dispose();
                 return;
+            }
+            if (run.Signals is not null && !_signalsGate.IsCurrent(signalsStamp))
+            {
+                // Measured against a document or isotope setting replaced while the file was read: OnRunLoaded
+                // measures the current one.
+                App.WriteLog($"Document changed while {path} was read: measuring it again");
+                run.Signals = null;
             }
             _run?.Dispose();
             _run = run;
