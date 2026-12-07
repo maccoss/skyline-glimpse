@@ -114,6 +114,33 @@ mass, charge, intensity, base peak m/z, correlation, m/z range, the persistent f
 scan's peptide-like signal. It is replaced when the raw file or the search settings change. For the run above
 it is 396 MB, written in 4 s and read in 5 s.
 
+### Glycopeptide and phosphate-loss spectra
+
+While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum, and classifies the
+spectra by their fragments afterwards (again, without reading the file, when the settings, the document's
+MS/MS tolerance or the peptide-like search change). Peaks are matched with the document's MS/MS tolerance;
+without a document, GlyCounter's 15 ppm, or 0.5 m/z for ion trap spectra. Profile spectra are not classified,
+as they are not searched for envelopes.
+
+- **Glyco:** a spectrum is a likely glycopeptide by GlyCounter's oxonium-ion rules (Riley lab,
+  [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter)): enough of its 17 common
+  oxonium ions (or all 60) among the 25 most intense peaks (8; 5 when Hex, 163.06, is among them), making up
+  at least 20% of the TIC (15% with Hex). ETD, ECD and EThcD spectra need half the ions and 5% of the TIC,
+  and are searched twice as deep.
+- **-H3PO4:** a spectrum whose precursor loses phosphoric acid (-49.0 m/z at 2+, -32.7 at 3+) as one of its
+  10 most intense peaks. Its precursors are the persistent peptide-like envelopes in its isolation window in the
+  MS1 scan before it, those left unfragmented in the spectrum itself, and the ion DDA selected.
+
+As Kronik links MS1 envelopes, a fragment counts only when it persists: the kept peaks of each isolation
+window's spectra are linked across time by the same Kronik code, and a peak must be linked in at least 2
+spectra with 1 missed spectrum allowed (2 of 3 in a row). A spectrum whose window does not repeat (DDA) is
+judged alone. The H3PO4 loss looks only at the MS1 scan just before the spectrum. Settings (Glyco and phospho) change the ions looked for and needed, the TIC fraction, the
+depth, the loss's rank and the persistence rules.
+
+The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab draw a point for each flagged spectrum, at its
+oxonium-ion signal or its loss peak; *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step
+through them. A flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
+
 ### Charge states
 
 The tab beside Heatmap shows the run's persistent peptide-like MS1 features (Hardklor envelopes linked across
@@ -251,6 +278,8 @@ the whole run or spectrum, with intensity from zero.
   envelope's peaks. The extra isotopes count as assigned signal and add to the precursor's MS1 XIC; only
   the monoisotopic peak is labeled. Changing it measures the open file's document signals again.
 - **Peptide-like:** the Hardklor and Kronik search settings (see [Peptide-like signal](#peptide-like-signal)).
+- **Glyco and phospho:** the oxonium-ion rules, the phosphate-loss rank and fragment persistence (see
+  [Glycopeptide and phosphate-loss spectra](#glycopeptide-and-phosphate-loss-spectra)).
 
 ## Speed
 

@@ -21,6 +21,18 @@ public sealed record ScanFilter
     public static ScanFilter Ms2Window(double lower, double upper) =>
         new() { MsLevel = 2, WindowLower = lower, WindowUpper = upper };
 
+    /// <summary>
+    /// Only the scans in <paramref name="scans"/> (by index), such as the spectra a classifier flagged, called
+    /// <paramref name="name"/>.
+    /// </summary>
+    public static ScanFilter Only(IReadOnlySet<int> scans, string name) => new() { Scans = scans, Name = name };
+
+    /// <summary>When set, accept only these scans (by index).</summary>
+    public IReadOnlySet<int>? Scans { get; init; }
+
+    /// <summary>What the filter is called, when it is not described by its other terms.</summary>
+    public string? Name { get; init; }
+
     /// <summary>MS level to accept, or null for all levels.</summary>
     public int? MsLevel { get; init; }
 
@@ -33,6 +45,8 @@ public sealed record ScanFilter
 
     public bool Accepts(in ScanHeader h)
     {
+        if (Scans is { } scans && !scans.Contains(h.Index))
+            return false;
         if (MsLevel is { } level && h.MsLevel != level)
             return false;
         if (IsolationMz is { } mz && !h.IsolationContains(mz))
@@ -45,6 +59,8 @@ public sealed record ScanFilter
 
     public string Describe()
     {
+        if (Name is not null)
+            return Name;
         if (WindowLower is { } lo && WindowUpper is { } hi)
             return $"MS2 {lo:0.##}-{hi:0.##}";
         if (IsolationMz is { } mz)

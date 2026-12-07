@@ -259,6 +259,22 @@ public partial class MainWindow
             _sticks.PeakColors = colors;
             _sticks.PeakLabels = labels;
         }
+        // Oxonium ions and the H3PO4 loss of a flagged spectrum, where no peptide already colors the peak.
+        if (MsmsMarks(s) is { Count: > 0 } marks)
+        {
+            var colors = _sticks.PeakColors ?? new Color?[s.Mz.Length];
+            var labels = _sticks.PeakLabels ?? (ShowLabelsCheck.IsChecked == true ? new string?[s.Mz.Length] : null);
+            foreach (var (peak, text, color) in marks)
+            {
+                if (colors[peak] is not null)
+                    continue;
+                colors[peak] = color;
+                if (labels is not null && _focused is null)
+                    labels[peak] = text;
+            }
+            _sticks.PeakColors = colors;
+            _sticks.PeakLabels = labels;
+        }
         plot.Add.Plottable(_sticks);
         plot.Axes.Left.Label.Text = ions ? "Ions" : "Intensity";
         if (keepZoom)
@@ -283,6 +299,7 @@ public partial class MainWindow
             title += $"  {ann.AssignedFraction:P1} assigned";
         if (unassigned.Count > 0)
             title += $"  {unassigned.Count:N0} peptide-like envelope{(unassigned.Count == 1 ? "" : "s")} unassigned";
+        title += MsmsTitle(h.Index);
         if (!string.IsNullOrEmpty(s.Details.FilterString))
             title += $"   {s.Details.FilterString}";
         SpectrumTitle.Text = title;

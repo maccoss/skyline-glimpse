@@ -44,6 +44,9 @@ public sealed class SettingsTests : IDisposable
         // Skyline's and Kronik's, except idotp 0.85 (Skyline 0.9) and 2 scans (Kronik 3).
         Assert.Equal((7, 10.0, 1, 2), (d0.HardklorMaxCharge, d0.KronikPpmTolerance, d0.KronikGapTolerance, d0.KronikMinScans));
         Assert.Equal((2, 0.85), (d0.HardklorDepth, d0.HardklorMinIdotP));
+        // GlyCounter's oxonium-ion defaults; fragments persist in 2 of 3 spectra.
+        Assert.Equal((false, 0, 0.20, 25, 10), (d0.MsmsAllOxoniumIons, d0.MsmsMinOxoniumIons, d0.MsmsMinOxoniumFraction, d0.MsmsOxoniumDepth, d0.MsmsPhosphoMaxRank));
+        Assert.Equal((2, 1), (d0.MsmsFragmentMinScans, d0.MsmsFragmentGapTolerance));
         Assert.Same(IonCalibrationTable.Published, GlimpseSettings.Default.IonCalibration);
         Assert.EndsWith(Path.Combine("SkylineGlimpse", "settings.json"), GlimpseSettings.DefaultPath);
     }
@@ -64,6 +67,13 @@ public sealed class SettingsTests : IDisposable
             KronikPpmTolerance = 7.5,
             KronikGapTolerance = 2,
             KronikMinScans = 4,
+            MsmsAllOxoniumIons = true,
+            MsmsMinOxoniumIons = 6,
+            MsmsMinOxoniumFraction = 0.1,
+            MsmsOxoniumDepth = 20,
+            MsmsPhosphoMaxRank = 5,
+            MsmsFragmentMinScans = 3,
+            MsmsFragmentGapTolerance = 0,
         };
         var path = File("nested/settings.json");
         GlimpseSettings.Default.Save(path);
@@ -77,6 +87,8 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(4, loaded.PeptideLikeLabelDecimals);
         Assert.Equal((5, 7.5, 2, 4), (loaded.HardklorMaxCharge, loaded.KronikPpmTolerance, loaded.KronikGapTolerance, loaded.KronikMinScans));
         Assert.Equal((3, 0.85), (loaded.HardklorDepth, loaded.HardklorMinIdotP));
+        Assert.Equal((true, 6, 0.1, 20, 5), (loaded.MsmsAllOxoniumIons, loaded.MsmsMinOxoniumIons, loaded.MsmsMinOxoniumFraction, loaded.MsmsOxoniumDepth, loaded.MsmsPhosphoMaxRank));
+        Assert.Equal((3, 0), (loaded.MsmsFragmentMinScans, loaded.MsmsFragmentGapTolerance));
         var text = System.IO.File.ReadAllText(path);
         Assert.Contains("\"IonTrap\"", text);   // analyzers by name, not number
         Assert.Contains("\n  \"Figures\"", text.ReplaceLineEndings("\n"));   // indented, for editing by hand
@@ -153,6 +165,19 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal((10, 0.99), (Clamp(GlimpseSettings.Default with { HardklorDepth = 50, HardklorMinIdotP = 2 }).HardklorDepth,
             Clamp(GlimpseSettings.Default with { HardklorDepth = 50, HardklorMinIdotP = 2 }).HardklorMinIdotP));
         Assert.Equal(0.85, Clamp(GlimpseSettings.Default with { HardklorMinIdotP = double.NaN }).HardklorMinIdotP);
+        var msmsLow = Clamp(GlimpseSettings.Default with
+        {
+            MsmsMinOxoniumIons = -1, MsmsMinOxoniumFraction = -0.5, MsmsOxoniumDepth = 0, MsmsPhosphoMaxRank = 0, MsmsFragmentMinScans = 0, MsmsFragmentGapTolerance = -1,
+        });
+        Assert.Equal((0, 0.0, 1, 1, 1, 0), (msmsLow.MsmsMinOxoniumIons, msmsLow.MsmsMinOxoniumFraction, msmsLow.MsmsOxoniumDepth, msmsLow.MsmsPhosphoMaxRank,
+            msmsLow.MsmsFragmentMinScans, msmsLow.MsmsFragmentGapTolerance));
+        var msmsHigh = Clamp(GlimpseSettings.Default with
+        {
+            MsmsMinOxoniumIons = 61, MsmsMinOxoniumFraction = 2, MsmsOxoniumDepth = 26, MsmsPhosphoMaxRank = 51, MsmsFragmentMinScans = 21, MsmsFragmentGapTolerance = 6,
+        });
+        Assert.Equal((60, 1.0, 25, 50, 20, 5), (msmsHigh.MsmsMinOxoniumIons, msmsHigh.MsmsMinOxoniumFraction, msmsHigh.MsmsOxoniumDepth, msmsHigh.MsmsPhosphoMaxRank,
+            msmsHigh.MsmsFragmentMinScans, msmsHigh.MsmsFragmentGapTolerance));
+        Assert.Equal(0.20, Clamp(GlimpseSettings.Default with { MsmsMinOxoniumFraction = double.NaN }).MsmsMinOxoniumFraction);
         Assert.Equal(new[] { new AlphaEntry("Orbitrap Astral", MassAnalyzer.Astral, 1.5) }, s.IonCalibration);
 
         System.IO.File.WriteAllText(File("notable.json"), """{ "IonCalibration": null }""");

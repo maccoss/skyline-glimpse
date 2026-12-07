@@ -82,6 +82,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "The settings apply now but could not be saved: " + ex.Message, "Glimpse", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         ApplyFigureSettings();
+        _ = ClassifyMsmsAsync();   // when the Glyco and phospho settings changed
         if (extendBefore != _glimpseSettings.ExtendMs1Isotopes)
             _signalsGate.InputsChanged();   // also for a file still being read: it measures again once read
 
@@ -376,6 +377,8 @@ public partial class MainWindow : Window
             ReportSignals(_run);
         _ = AwaitPeptideLikeAsync(_run);   // sets the Peptide-like status before its first await
         RefreshChargeStates();
+        ShowMsmsFlags();   // none yet
+        _ = ClassifyMsmsAsync();
     }
 
     /// <summary>Where runs' searches are saved (.hk files): beside the raw file, else Glimpse's cache folder.</summary>
@@ -469,6 +472,7 @@ public partial class MainWindow : Window
                 return;
             }
             run.PeptideLike = signal;
+            _ = ClassifyMsmsAsync();   // with its precursors for the H3PO4 loss
             if (signal.FailedScans > 0)
                 App.WriteLog($"Peptide-like search: the envelope finder failed on {signal.FailedScans:N0} scans (counted as no envelopes)");
             App.WriteLog($"Peptide-like signal for {Path.GetFileName(run.Index.FilePath)}: {signal.Features.Count:N0} persistent features "
@@ -499,8 +503,11 @@ public partial class MainWindow : Window
 
     private void OnViewOptionChanged(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || _run is null)
+        if (!IsLoaded || _run is null || _suppressFilterChange)
             return;
+        // The arrow keys step through the scans chosen (Glyco MS/MS steps through the flagged spectra).
+        if (ReferenceEquals(sender, ScanFilterCombo))
+            _currentScanFilter = CurrentChromFilter;
         RefreshChromatogram(autoscale: true);
         RefreshHeatmap(autoscale: ReferenceEquals(sender, HeatLevelCombo));
         RefreshChargeStates();
@@ -571,6 +578,15 @@ public partial class MainWindow : Window
         /// <summary>The peptide-like signal, once the search has finished.</summary>
         public Features.PeptideLikeSignal? PeptideLike { get; set; }
 
+        /// <summary>The most intense peaks of each MS/MS spectrum, kept by the pass to classify spectra by their fragments.</summary>
+        public MsmsTopPeaks? TopPeaks { get; private init; }
+
+        /// <summary>The MS/MS spectra flagged by their fragments, once classified.</summary>
+        public Features.Msms.MsmsFlags? MsmsFlags { get; set; }
+
+        /// <summary>What <see cref="MsmsFlags"/> was (or is being) classified with.</summary>
+        public MsmsInputs? MsmsInputs { get; set; }
+
         /// <summary>A .hk file holding this run's search, read instead of searching (null when there was none).</summary>
         public string? SavedSearch { get; private init; }
 
@@ -601,7 +617,8 @@ public partial class MainWindow : Window
             try
             {
                 var heatmap = new IntensityHeatmapAccumulator();
-                var observers = new List<IScanObserver> { heatmap };
+                var topPeaks = new MsmsTopPeaksObserver();
+                var observers = new List<IScanObserver> { heatmap, topPeaks };
                 if (document is not null)
                     observers.Add(document);
                 if (peptideLike is not null)
@@ -610,7 +627,7 @@ public partial class MainWindow : Window
                 return new LoadedRun(index, heatmap.Result!, reader, centroid)
                 {
                     Signals = document?.Result, PeptideLikeSearch = peptideLike, SavedSearch = saved, SearchStamp = stamp,
-                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge,
+                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge, TopPeaks = topPeaks.Result,
                 };
             }
             catch

@@ -66,6 +66,13 @@ public partial class SettingsWindow : Window
         PpmBox.Text = settings.KronikPpmTolerance.ToString("0.###", Inv);
         GapBox.Text = settings.KronikGapTolerance.ToString(Inv);
         MinScansBox.Text = settings.KronikMinScans.ToString(Inv);
+        AllOxoniumCheck.IsChecked = settings.MsmsAllOxoniumIons;
+        MinOxoniumBox.Text = settings.MsmsMinOxoniumIons.ToString(Inv);
+        OxoniumFractionBox.Text = settings.MsmsMinOxoniumFraction.ToString("0.###", Inv);
+        OxoniumDepthBox.Text = settings.MsmsOxoniumDepth.ToString(Inv);
+        PhosphoRankBox.Text = settings.MsmsPhosphoMaxRank.ToString(Inv);
+        FragmentGapBox.Text = settings.MsmsFragmentGapTolerance.ToString(Inv);
+        FragmentMinScansBox.Text = settings.MsmsFragmentMinScans.ToString(Inv);
     }
 
     /// <summary>The settings as edited, once OK is pressed.</summary>
@@ -146,6 +153,17 @@ public partial class SettingsWindow : Window
             Refuse($"The mass tolerance needs a number of ppm from {GlimpseSettings.MinPpm.ToString(Inv)} to {GlimpseSettings.MaxPpm.ToString(Inv)}.", PpmBox);
             return;
         }
+        if (!TryWhole(MinOxoniumBox, 0, GlimpseSettings.MaxOxoniumIons, "The oxonium ions needed", out var minOxonium)
+            || !TryWhole(OxoniumDepthBox, 1, GlimpseSettings.MaxOxoniumDepth, "The most intense peaks oxonium ions count among", out var oxoniumDepth)
+            || !TryWhole(PhosphoRankBox, 1, GlimpseSettings.MaxPhosphoRank, "The most intense peaks a phosphate loss is flagged among", out var phosphoRank)
+            || !TryWhole(FragmentGapBox, 0, GlimpseSettings.MaxGapTolerance, "The missed spectra allowed", out var fragmentGap)
+            || !TryWhole(FragmentMinScansBox, 1, GlimpseSettings.MaxMinScans, "The fewest spectra a fragment is in", out var fragmentMinScans))
+            return;
+        if (!double.TryParse(OxoniumFractionBox.Text, NumberStyles.Float, Inv, out var fraction) || !double.IsFinite(fraction) || fraction < 0 || fraction > 1)
+        {
+            Refuse("The least fraction of the TIC needs a number from 0 to 1 (GlyCounter: 0.2).", OxoniumFractionBox);
+            return;
+        }
 
         Result = new GlimpseSettings
         {
@@ -160,6 +178,13 @@ public partial class SettingsWindow : Window
             KronikPpmTolerance = ppm,
             KronikGapTolerance = gap,
             KronikMinScans = minScans,
+            MsmsAllOxoniumIons = AllOxoniumCheck.IsChecked == true,
+            MsmsMinOxoniumIons = minOxonium,
+            MsmsMinOxoniumFraction = fraction,
+            MsmsOxoniumDepth = oxoniumDepth,
+            MsmsPhosphoMaxRank = phosphoRank,
+            MsmsFragmentGapTolerance = fragmentGap,
+            MsmsFragmentMinScans = fragmentMinScans,
         }.Validated();
         DialogResult = true;
     }

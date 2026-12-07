@@ -15,6 +15,12 @@ public static class Mass
     /// <summary>Spacing between isotope peaks of a peptide (the 13C-12C difference).</summary>
     public const double IsotopeSpacing = 1.00335483778;
 
+    /// <summary>
+    /// H3PO4, monoisotopic: the neutral a phosphoserine or phosphothreonine loses in CID/HCD (H 1.00782503207,
+    /// P 30.97376199842, O 15.99491461956).
+    /// </summary>
+    public const double PhosphoricAcid = 97.97689557287;
+
     private static readonly double[] Residues = BuildResidues();
 
     /// <summary>Monoisotopic residue mass of an amino acid letter, or NaN for an unknown letter.</summary>

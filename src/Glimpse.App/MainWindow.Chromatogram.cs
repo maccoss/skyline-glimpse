@@ -92,7 +92,8 @@ public partial class MainWindow
         var runAxis = plot.Axes.Left;
         var hasRunTraces = TicCheck.IsChecked == true || BpcCheck.IsChecked == true
             || (AssignedCheck.IsChecked == true && _run.Signals is not null)
-            || (PeptideLikeCheck.IsChecked == true && _run.PeptideLike is not null);
+            || (PeptideLikeCheck.IsChecked == true && _run.PeptideLike is not null)
+            || ShowsFlagTraces;
         var separateXicAxis = hasXics && hasRunTraces && XicSeparateCheck.IsChecked == true;
 
         if (TicCheck.IsChecked == true)
@@ -107,6 +108,7 @@ public partial class MainWindow
             // Drawn over the TIC: total and assigned side by side, the gap between them unassigned.
             AddTrace(plot, AssignedTrace(signals, filter, units), Colors.SeaGreen, runAxis, hasXics);
         }
+        AddFlagTraces(plot, filter, units, runAxis, hasXics);
 
         if (hasXics)
         {

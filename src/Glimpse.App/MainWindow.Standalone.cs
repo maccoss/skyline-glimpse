@@ -256,6 +256,7 @@ public partial class MainWindow
             + $". Extraction: MS1 {settings.PrecursorTolerance.Describe()}, MS2 {settings.ProductTolerance.Describe()}.";
         DocumentText.ToolTip = model.DocumentPath;
         UpdateDocumentControls();
+        _ = ClassifyMsmsAsync();   // with the document's MS/MS tolerance
     }
 
     /// <summary>The document's BiblioSpec library, or null when none is found or it cannot be opened.</summary>
