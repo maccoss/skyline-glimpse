@@ -20,6 +20,8 @@
         <ToolBarTray DockPanel.Dock="Top">
             <ToolBar>
                 <Button Content="Open file..." Click="OnOpenFile" ToolTip="Open a .raw, .mzML or .mzXML file" />
+                <Button Content="Open document..." Click="OnOpenDocument" Margin="4,0,0,0"
+                        ToolTip="Open a Skyline document (.sky): Glimpse reads it with the installed Skyline, run in the background, and opens its first result file found on disk" />
                 <Separator />
                 <TextBlock Text="File:" VerticalAlignment="Center" Margin="4,0" />
                 <ComboBox x:Name="FileCombo" MinWidth="320" SelectionChanged="OnFileComboChanged"
@@ -41,6 +43,8 @@
                 <Separator />
                 <Button Content="Settings..." Click="OnSettings"
                         ToolTip="Plot text and line sizes, and the ion calibration factors (α) per instrument" />
+                <Separator />
+                <Button x:Name="ShortcutButton" Content="Add to Start Menu" Click="OnCreateShortcut" />
             </ToolBar>
         </ToolBarTray>
 
