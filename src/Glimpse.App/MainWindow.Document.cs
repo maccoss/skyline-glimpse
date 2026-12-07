@@ -138,8 +138,15 @@ public partial class MainWindow
         var fileName = ResultFileNameFor(path);
         if (fileName is null || !_document.HasPeaksFor(fileName))
             return null;
-        return new DocumentSignalObserver(_document, fileName, _settings);
+        return new DocumentSignalObserver(_document, fileName, _settings, ms1Extension: Ms1Extension);
     }
+
+    /// <summary>Hardklor's averagine distributions, shared by every annotation and document pass.</summary>
+    private static readonly Lazy<Features.AveragineIsotopeModel> IsotopeModel = new(() => new Features.AveragineIsotopeModel(new Pwiz.PwizEnvelopeModel()));
+
+    /// <summary>MS1 isotopes past the document's, when the setting asks for them; null keeps to the document's.</summary>
+    private Ms1IsotopeExtension? Ms1Extension =>
+        _glimpseSettings.ExtendMs1Isotopes ? new Ms1IsotopeExtension(IsotopeModel.Value) : null;
 
     private readonly Dictionary<string, Task> _peakLoads = new(StringComparer.OrdinalIgnoreCase);
 

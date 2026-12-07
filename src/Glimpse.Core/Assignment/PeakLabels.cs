@@ -9,21 +9,34 @@ namespace Glimpse.Core.Assignment;
 public static class PeakLabels
 {
     /// <summary>
-    /// A fragment's own name in MS2 ("y7", "b4++"). In MS1 a precursor isotope says whose it is: "LMSPTGGR 2+"
-    /// for the monoisotopic peak, "LMSPTGGR 2+ M+1" for the next, with the label type when it is not light
-    /// ("ACK heavy 2+") - several peptides overlap in an MS1 spectrum and "M+1" alone says nothing.
+    /// A fragment's own name in MS2 ("y7", "b4++"). In MS1 a precursor is labeled once, at its monoisotopic
+    /// peak, with whose it is: "LMSPTGGR 2+", with the label type when it is not light ("ACK heavy 2+"), as
+    /// peptide-like envelopes are. Its other isotopes (M+1, M+2, M-1) still match and color their peaks but
+    /// get no label (null).
     /// </summary>
-    public static string For(PeakMatch match, int msLevel) =>
+    public static string? For(PeakMatch match, int msLevel) =>
         msLevel <= 1 && match.Ion.Type == IonType.Precursor
-            ? Precursor(match.Owner.Precursor, match.Ion.Label)
+            ? match.Ion.Label is "" or "M" ? Precursor(match.Owner.Precursor) : null
             : match.Ion.Label;
 
-    public static string Precursor(DocPrecursor precursor, string isotope)
+    /// <summary>
+    /// The label of a peak from the matches shown on it (null when none of them is labeled): every distinct
+    /// label joined with "/" when <paramref name="all"/>, else the first one, with "*" when the peak has more
+    /// matches than that one.
+    /// </summary>
+    public static string? ForPeak(IReadOnlyList<PeakMatch> matches, int msLevel, bool all)
+    {
+        var labels = matches.Select(m => For(m, msLevel)).OfType<string>().ToList();
+        if (labels.Count == 0)
+            return null;
+        return all ? string.Join("/", labels.Distinct()) : labels[0] + (matches.Count > 1 ? "*" : "");
+    }
+
+    public static string Precursor(DocPrecursor precursor)
     {
         var label = string.Equals(precursor.LabelType, "light", StringComparison.OrdinalIgnoreCase) ? "" : " " + precursor.LabelType;
-        var iso = isotope is "" or "M" ? "" : " " + isotope;
         return string.Create(CultureInfo.InvariantCulture,
-            $"{CompactSequence(precursor.Peptide.ModifiedSequence)}{label} {precursor.Charge}+{iso}");
+            $"{CompactSequence(precursor.Peptide.ModifiedSequence)}{label} {precursor.Charge}+");
     }
 
     private static readonly Regex MassDelta = new(@"\[([+-])(\d+(?:\.\d+)?)\]");

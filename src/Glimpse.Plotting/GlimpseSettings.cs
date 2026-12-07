@@ -94,6 +94,13 @@ public sealed record GlimpseSettings
     /// </summary>
     public int PeptideLikeMs1MinCharge { get; init; } = 1;
 
+    /// <summary>
+    /// MS1: a document precursor also claims its isotopes past the ones the Skyline document extracts (M+3, M+4,
+    /// ...) while each is there and the averagine model expects at least 1% of the most abundant isotope. Off
+    /// keeps to the document's isotopes, as Skyline does.
+    /// </summary>
+    public bool ExtendMs1Isotopes { get; init; }
+
     /// <summary>Decimal places of the m/z in a spectrum's peptide-like envelope labels ("542.29 2+").</summary>
     public int PeptideLikeLabelDecimals { get; init; } = 2;
 

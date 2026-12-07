@@ -39,6 +39,7 @@ public sealed class SettingsTests : IDisposable
         Assert.True(d.ScaleWithPlotSize);
         Assert.Equal(1, GlimpseSettings.Default.PeptideLikeMs1MinCharge);   // every MS1 charge counts
         Assert.Equal(2, GlimpseSettings.Default.PeptideLikeLabelDecimals);
+        Assert.False(GlimpseSettings.Default.ExtendMs1Isotopes);   // the document's isotopes, as Skyline
         var d0 = GlimpseSettings.Default;
         // Skyline's and Kronik's, except idotp 0.85 (Skyline 0.9) and 2 scans (Kronik 3).
         Assert.Equal((7, 10.0, 1, 2), (d0.HardklorMaxCharge, d0.KronikPpmTolerance, d0.KronikGapTolerance, d0.KronikMinScans));
@@ -55,6 +56,7 @@ public sealed class SettingsTests : IDisposable
             Figures = FigureSettings.Default with { AxisLabelFontSize = 24, TraceWidth = 3.5f, ScaleWithPlotSize = false },
             IonCalibration = new[] { new AlphaEntry("Orbitrap Astral", MassAnalyzer.Astral, 1.4), new AlphaEntry("Stellar", MassAnalyzer.IonTrap, 1.0) },
             PeptideLikeMs1MinCharge = 2,
+            ExtendMs1Isotopes = true,
             PeptideLikeLabelDecimals = 4,
             HardklorMaxCharge = 5,
             HardklorDepth = 3,
@@ -71,6 +73,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(settings.Figures, loaded.Figures);
         Assert.Equal(settings.IonCalibration, loaded.IonCalibration);
         Assert.Equal(2, loaded.PeptideLikeMs1MinCharge);
+        Assert.True(loaded.ExtendMs1Isotopes);
         Assert.Equal(4, loaded.PeptideLikeLabelDecimals);
         Assert.Equal((5, 7.5, 2, 4), (loaded.HardklorMaxCharge, loaded.KronikPpmTolerance, loaded.KronikGapTolerance, loaded.KronikMinScans));
         Assert.Equal((3, 0.85), (loaded.HardklorDepth, loaded.HardklorMinIdotP));

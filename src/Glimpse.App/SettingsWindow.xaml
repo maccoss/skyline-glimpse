@@ -48,6 +48,20 @@
                     </DataGrid>
                 </DockPanel>
             </TabItem>
+            <TabItem Header="Document peptides">
+                <StackPanel Margin="8">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                        In MS1 a document precursor claims the isotope peaks the Skyline document extracts for it (its precursor
+                        transitions, as many as the document's MS1 filtering includes, or M to M+2 when it has none). Its claimed
+                        peaks count as assigned signal and make up its MS1 XIC. Each precursor is labeled once, at its monoisotopic peak.
+                    </TextBlock>
+                    <CheckBox x:Name="ExtendIsotopesCheck"
+                              Content="MS1: also claim isotopes past the document's while their signal is there"
+                              ToolTip="M+3, M+4, ... as long as each has a peak within the precursor tolerance and the averagine model (as Hardklor's) expects at least 1% of the most abundant isotope. Glimpse stops at the first missing peak, and starts only when the document's last isotope has one." />
+                    <TextBlock Text="Changing this measures the open file's document signals again."
+                               TextWrapping="Wrap" Margin="0,10,0,0" FontStyle="Italic" />
+                </StackPanel>
+            </TabItem>
             <TabItem Header="Peptide-like">
                 <StackPanel Margin="8" Grid.IsSharedSizeScope="True">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">

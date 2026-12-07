@@ -137,8 +137,11 @@ window). Click any cell to open that spectrum. Three values can be shown:
 ### Annotated spectra
 
 - **Every document peptide in the spectrum is labeled**, its peaks colored by peptide. In MS1, a
-  precursor isotope names its peptide and charge ("AGYVLHR 2+ M+2"); in MS2, fragments carry their ion
-  names ("y7", "b4++"). A peak that matches more than one ion is marked with `*`, and the hover tooltip
+  precursor's isotope peaks are all colored as its own, and its monoisotopic peak is labeled with its
+  peptide and charge ("AGYVLHR 2+"), as peptide-like envelopes are; in MS2, fragments carry their ion
+  names ("y7", "b4++"). A precursor's MS1 isotopes are the ones the document extracts (M to M+2 with
+  Skyline's usual Count 3); Settings can extend them past that while the signal is there. A peak that
+  matches more than one ion is marked with `*`, and the hover tooltip
   lists every owner. A peptide listed under several proteins is one peptide here: labeled, listed and
   counted once.
 - **The legend** lists the peptides in the spectrum with the share of signal each explains. Click one
@@ -153,11 +156,12 @@ window). Click any cell to open that spectrum. Three values can be shown:
 *The DIA scan above, zoomed: each fragment is colored by its peptide and named by its ion, and the
 legend gives each peptide's share of the scan's signal and the number of its ions matched.*
 
-![Zoomed MS1 spectrum: precursor isotope peaks labeled with peptide, charge and isotope](docs/images/spectrum-ms1-labels.png)
+![Zoomed MS1 spectrum: precursor isotope peaks colored by peptide, each envelope labeled at its monoisotopic peak](docs/images/spectrum-ms1-labels.png)
 
 *An MS1 spectrum at 14.80 min, zoomed to 655-672 m/z: the isotope envelopes of KANLQIDQINTDLNER 3+,
-LASTLVHLGEYQAAVDGAR 3+ and ALQQYTLEPSEKPFDLK 3+ (peaks 0.33 m/z apart), each peak named by its
-peptide, charge and isotope. Gray peaks belong to no document peptide.*
+LASTLVHLGEYQAAVDGAR 3+ and ALQQYTLEPSEKPFDLK 3+ (peaks 0.33 m/z apart), colored by peptide.
+(Screenshot from an earlier version, which also named every isotope peak; each envelope is now labeled
+once, at its monoisotopic peak.) Gray peaks belong to no document peptide.*
 
 ### Properties panel
 
@@ -192,7 +196,7 @@ the whole run or spectrum, with intensity from zero.
 
 ### Settings
 
-*Settings...* on the toolbar opens two tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
+*Settings...* on the toolbar opens these tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
 
 - **Plots:** font sizes (axis titles, tick labels, legend, spectrum peak labels), the axis frame and
   tick sizes, and the line widths of the TIC, XICs and spectrum sticks. Text and lines grow with a larger
@@ -214,6 +218,14 @@ the whole run or spectrum, with intensity from zero.
   Add or edit rows for other instruments; the name must match the instrument shown in the Properties
   panel. A scan from an analyzer without a row, or from a file whose instrument model is unknown, uses
   α 1: ions are intensity x injection time / 1000.
+- **Document peptides:** whether an MS1 precursor also claims isotopes past the ones the Skyline
+  document extracts (off by default, as Skyline). When on, Glimpse continues from the document's last
+  isotope to M+3, M+4, and so on, as long as each has a peak within the precursor tolerance and Hardklor's
+  averagine model expects it at 1% or more of the most abundant isotope. It stops at the first missing
+  peak, and does not start when the document's last isotope has no peak, which is how Hardklor keeps an
+  envelope's peaks. The extra isotopes count as assigned signal and add to the precursor's MS1 XIC; only
+  the monoisotopic peak is labeled. Changing it measures the open file's document signals again.
+- **Peptide-like:** the Hardklor and Kronik search settings (see [Peptide-like signal](#peptide-like-signal)).
 
 ## Speed
 

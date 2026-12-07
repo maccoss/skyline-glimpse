@@ -69,6 +69,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() != true)
             return;
         var searchBefore = (HardklorSearch, Linking);
+        var extendBefore = _glimpseSettings.ExtendMs1Isotopes;
         _glimpseSettings = dialog.Result;
         try
         {
@@ -90,6 +91,12 @@ public partial class MainWindow : Window
         {
             App.WriteLog($"Search settings changed: reading {run.Index.FilePath} again");
             await OpenFileAsync(run.Index.FilePath);
+        }
+        // The MS1 isotopes a precursor claims change its XIC and the assigned signal: measure the document again.
+        else if (_run is { } open && extendBefore != _glimpseSettings.ExtendMs1Isotopes)
+        {
+            App.WriteLog($"MS1 isotope setting changed: measuring the document in {open.Index.FilePath} again");
+            await RunDocumentPassAsync();
         }
     }
 
