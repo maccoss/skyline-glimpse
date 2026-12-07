@@ -49,6 +49,12 @@ internal sealed class FakeSkylineServer : IDisposable
             {
                 return;
             }
+            catch (IOException)
+            {
+                // "The pipe is being closed": a client that gave up hung up while connecting. Serve the next one;
+                // an exception here would end the server thread and crash the test host.
+                continue;
+            }
             using var ms = new MemoryStream();
             var buffer = new byte[65536];
             try
