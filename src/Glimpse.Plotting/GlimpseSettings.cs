@@ -76,7 +76,7 @@ public sealed record FigureSettings
 }
 
 /// <summary>
-/// Everything Glimpse keeps between runs: the figure sizes and the ion calibration table. Saved as JSON in
+/// Everything Glimpse keeps between runs: figure sizes, the ion calibration table, the MS1 isotope extension, and the Hardklör, Kronik and MS/MS flag settings. Saved as JSON in
 /// %LOCALAPPDATA%\SkylineGlimpse\settings.json.
 /// </summary>
 public sealed record GlimpseSettings

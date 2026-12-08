@@ -68,7 +68,7 @@
                         While a file is read, Glimpse finds the isotope envelopes in every MS1 scan, and in every MS2 scan of a
                         DIA run, with a port of Hardklor, and links them across scans with Kronik (as Bullseye does). Envelopes
                         found in several scans (same charge, close in mass) are peptide-like; MS2
-                        envelopes are linked within each isolation window; the tolerances below are Kronik's defaults. The Peptide-like trace sums their peaks. Ion trap
+                        envelopes are linked within each isolation window; the tolerances below are Kronik's defaults except Fewest scans (Kronik 3). The Peptide-like trace sums their peaks. Ion trap
                         scans (Stellar, a Tribrid's linear ion trap) are not searched: they cannot resolve the isotopes of multiply charged ions.
                     </TextBlock>
                     <CheckBox x:Name="PeptideLikeChargeCheck"

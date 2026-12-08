@@ -69,7 +69,7 @@ public sealed class PrecursorAnnotation
     /// <summary>The library spectrum, when the document has a library entry for this precursor.</summary>
     public LibrarySpectrum? Library { get; internal set; }
 
-    /// <summary>Normalized dot product of the matched peak intensities against the library, when available.</summary>
+    /// <summary>Normalized dot product of the library peaks against the most intense measured peak near each, when available.</summary>
     public double? LibraryDotProduct { get; internal set; }
 
     /// <summary>Stable color slot: 0 for the precursor explaining the most signal, 1 for the next, ...</summary>

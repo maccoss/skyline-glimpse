@@ -49,11 +49,12 @@ Notes follow `release-notes/README.md`: append to `RELEASE_NOTES_next.md` as cha
 ## Testing
 
 - Every change to logic comes with a test that fails without the change. Run `dotnet test Glimpse.sln`.
-- Coverage: `pwsh build/coverage.ps1` (Glimpse-owned code, vendored client excluded). Keep the Core,
-  Library, Plotting and Pwiz projects above 90% of lines.
+- Coverage: `pwsh build/coverage.ps1` (Glimpse-owned code, vendored client excluded). Keep every project the
+  tests reference (all but App) above 90% of lines; CI fails below that.
 - **Coverage is not enough.** `pwsh build/mutation.ps1` runs Stryker.NET, which plants small bugs and
   reports any no test caught. Run it on the projects you touched before calling a change done, read the
-  survivors in `build/mutation/<project>/reports/mutation-report.html`, and either add a test that
+  survivors in `build/mutation/<project>/reports/mutation-report.html` (`<project>` lower case without
+  `Glimpse.`, e.g. `core`), and either add a test that
   kills each meaningful survivor or note why it is equivalent (cannot change behavior).
 - Assert literal expected values, never the code's own constants (comparing an array with itself
   proves nothing - mutation testing found exactly that once).

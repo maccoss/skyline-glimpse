@@ -1,7 +1,7 @@
 namespace Glimpse.Features;
 
 /// <summary>
-/// One isotope envelope found in one spectrum: a set of peaks spaced by 1.00335/z that match the isotope
+/// One isotope envelope found in one spectrum: a set of peaks spaced by about 1.003/z (the isotope model sets the spacing) that match the isotope
 /// distribution of an averagine peptide of <see cref="MonoMass"/> and <see cref="Charge"/>.
 /// </summary>
 /// <param name="MonoMass">Neutral monoisotopic mass (Da).</param>
