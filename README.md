@@ -17,7 +17,10 @@ SeeMS, that also shows **which signal belongs to which peptide and protein in th
 
 Glimpse runs as a Skyline External Tool. It reads the document's targets, transitions and integrated
 peak boundaries from the running Skyline, opens the data file of the replicate Skyline is showing, and
-lets you browse that file with every peak traced back to the peptide that explains it.
+lets you browse that file with every peak traced back to the peptide that explains it. It also finds the
+signal that looks like peptides whether or not the document explains it, sorts it by charge state, and
+flags MS/MS spectra of likely glycopeptides and phosphopeptides. It can run on its own as well, on a data
+file or a closed `.sky` (see [Without Skyline](#without-skyline-the-start-menu)).
 
 ![Glimpse with an Astral DIA run: MS1 XICs of all 60,161 document peptides, zoomed to two minutes, and an MS1 spectrum with each peak labeled by its peptide](docs/images/overview.png)
 
@@ -28,9 +31,24 @@ where 675 document peptides explain 61% of the signal, each peak labeled by the 
 Left: the document's proteins and the selection. Right: the properties of the file, spectrum and
 focused peptide.*
 
+## Documentation
+
+This page shows what Glimpse does. How it does it is in [`docs/`](docs/):
+
+| Page | What it covers |
+|---|---|
+| [Methods](docs/methods.md) | Ion counts and α, the document model, extraction tolerances and isolation schemes, how each peak is assigned to a peptide, XICs, heatmaps, spectrum annotation and the library dot product. Written to support a manuscript's methods section. |
+| [Feature finding](docs/feature-finding.md) | The signal found without the document: the Hardklor port, the isotope model, Kronik linking, charge states, and the glycopeptide and phosphate-loss MS/MS flags. |
+| [Parameters](docs/parameters.md) | Every setting: its label, `settings.json` key, default and range, and what a change recomputes. |
+| [The Skyline tool](docs/skyline-tool.md) | The window, how Glimpse talks to Skyline (live or a closed `.sky`), standalone use, reading a run, stopping, the log. |
+| [File formats](docs/file-formats.md) | Every file Glimpse reads (data files, Skyline reports and settings, `.blib`) and writes (`run.hk`, `settings.json`, the log), column by column. |
+| [Architecture](docs/architecture.md) | The projects and their dependencies, the reader seam, the one-pass data flow, threads, the app's structure, and how it is tested and released. |
+
 ## What you can look at
 
 ### Chromatograms and XICs
+
+*How signal is assigned and traced: [Methods](docs/methods.md).*
 
 - **TIC and base peak**, over all scans, MS1, MS2, or a single DIA isolation window.
 - **Intensity or ions.** Orbitrap and Astral intensities are ion arrival rates (ions/s). Switching
@@ -49,7 +67,7 @@ focused peptide.*
 - **Each signal counted once.** A summed or per-protein XIC adds up the peaks its precursors claimed
   inside their integrated peaks, each peak once. A peptide listed under two proteins, or two precursors
   whose windows catch the same peak, never count the same signal twice, so a summed XIC stays at or
-  below the TIC. The sum of every peptide equals the *Assigned* signal.
+  below the TIC. With *Integrated only* on, the sum of every peptide's MS1 XIC equals the *Assigned* signal.
 - **XIC axis.** *Scale XICs separately*, on by default, gives the XICs their own axis on the right:
   a peptide's fragment XIC is often a millionth of an MS1 TIC. Clear it to put every trace on one axis,
   so an XIC shows as the fraction of the TIC it is.
@@ -62,8 +80,8 @@ focused peptide.*
 
 *Fibrinogen gamma's 36 peptides selected in Skyline: their MS2 fragment XICs (right axis) over the
 whole-run MS1 TIC. Clicking a trace at 11.46 min opened that DIA scan: six document peptides share
-the 3 m/z window, and TNLLQVC[+57]ER's b and y ions explain 15% of its signal. Peaks marked `*` (magenta when no
-peptide is focused) are claimed by more than one peptide. No peptide is drawn black or grey: grey peaks are
+the 3 m/z window, and TNLLQVC[+57]ER's b and y ions explain 15% of its signal. Peaks marked `*` match more than
+one ion; they are magenta when no peptide is focused and the ions belong to more than one precursor. No peptide is drawn black or grey: grey peaks are
 unassigned, black ones peptide-like envelopes no document peptide explains.*
 
 ![XICs of every peptide in the document across the whole run](docs/images/xic-every-peptide.png)
@@ -78,6 +96,8 @@ run (intensity zoomed to the bulk of the peaks).*
 ![MS1 TIC with the signal assigned to document peptides beneath it](docs/images/chromatogram-assigned.png)
 
 ### Peptide-like signal
+
+*The algorithms in detail: [Feature finding](docs/feature-finding.md).*
 
 How much of a run's signal could be peptides, and how much of that the document explains. While a file is
 read, Glimpse finds the isotope envelopes in every MS1 scan, and in every MS2 scan of a DIA run, on worker
@@ -101,7 +121,7 @@ are not searched: they cannot resolve the isotopes of multiply charged ions.
 The isotope model uses pwiz's isotope tables with 13C at 1.084% (Dwight Matthews' value, as in IDCalc and
 Hardklor) and spaces isotope peaks by 1.00286864 Da, Monocle's averagine spacing (Rad et al., J. Proteome Res.
 2021), which fits observed isotope peaks within about 1 ppm. With Hardklor's own spacing the port finds exactly
-Hardklor.exe's envelopes; with Monocle's it agrees with Skyline's Hardklor configuration on about 98%.
+Hardklor.exe's envelopes (agreement with Monocle's spacing is in [Feature finding](docs/feature-finding.md)).
 
 On a 174,000-spectrum Orbitrap Astral Zoom DIA run the search finished 6 s after the pass, finding 72% of the
 MS1 signal and 38% of the MS2 signal peptide-like (with Skyline's minimum isotope dot product of 0.9 and Kronik's
@@ -109,12 +129,13 @@ MS1 signal and 38% of the MS2 signal peptide-like (with Skyline's minimum isotop
 
 The search is saved beside the raw file as `run.hk` (or in `%LOCALAPPDATA%\SkylineGlimpse\cache` when that
 folder cannot be written), and reopening the file reads it instead of searching again. It is a Parquet file
-with one row per isotope envelope: scan, MS level, retention time, series (MS1 or DIA window), monoisotopic
-mass, charge, intensity, base peak m/z, correlation, m/z range, the persistent feature it belongs to, and its
-scan's peptide-like signal. It is replaced when the raw file or the search settings change. For the run above
-it is 396 MB, written in 4 s and read in 5 s.
+with one row per isotope envelope ([its columns](docs/file-formats.md#runhk)), replaced when the raw file, the
+search settings, the isotope model or the *Centroid* choice change. For the run above it is 396 MB, written in
+4 s and read in 5 s.
 
 ### Glycopeptide and phosphate-loss spectra
+
+*The rules in detail: [Feature finding](docs/feature-finding.md).*
 
 While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum, and classifies the
 spectra by their fragments afterwards (again, without reading the file, when the settings, the document's
@@ -125,8 +146,8 @@ as they are not searched for envelopes.
 - **Glyco:** a spectrum is a likely glycopeptide by GlyCounter's oxonium-ion rules (Riley lab,
   [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter)): enough of its 17 common
   oxonium ions (or all 60) among the 25 most intense peaks (8; 5 when Hex, 163.06, is among them), making up
-  at least 20% of the TIC (15% with Hex). ETD, ECD and EThcD spectra need half the ions and 5% of the TIC,
-  and are searched twice as deep.
+  at least 20% of the TIC (15% with Hex). ETD, ECD and EThcD spectra need half GlyCounter's ions and 5% of
+  the TIC (none with Hex, which takes 5% off), whatever the TIC setting, and are searched twice as deep.
 - **-H3PO4:** a spectrum whose precursor loses phosphoric acid (-49.0 m/z at 2+, -32.7 at 3+) as one of its
   10 most intense peaks. Its precursors are the persistent peptide-like envelopes in its isolation window in the
   MS1 scan before it, those left unfragmented in the spectrum itself, and the ion DDA selected.
@@ -134,14 +155,17 @@ as they are not searched for envelopes.
 As Kronik links MS1 envelopes, a fragment counts only when it persists: the kept peaks of each isolation
 window's spectra are linked across time by the same Kronik code, and a peak must be linked in at least 2
 spectra with 1 missed spectrum allowed (2 of 3 in a row). A spectrum whose window does not repeat (DDA) is
-judged alone. The H3PO4 loss looks only at the MS1 scan just before the spectrum. Settings (Glyco and phospho) change the ions looked for and needed, the TIC fraction, the
-depth, the loss's rank and the persistence rules.
+judged alone. The H3PO4 loss looks only at the MS1 scan just before the spectrum. Settings (Glyco and
+phospho) change the ions looked for and needed, the TIC fraction, the depth, the loss's rank and the
+persistence rules.
 
 The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab draw a point for each flagged spectrum, at its
 oxonium-ion signal or its loss peak; *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step
 through them. A flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
 
 ### Charge states
+
+*In detail: [Feature finding](docs/feature-finding.md).*
 
 The tab beside Heatmap shows the run's persistent peptide-like MS1 features (Hardklor envelopes linked across
 scans by Kronik, as above) by charge state, from 1+ up to Hardklor's highest charge, as bars: the **number of
@@ -199,7 +223,7 @@ window). Click any cell to open that spectrum. Three values can be shown:
 - **The legend** lists the peptides in the spectrum with the share of signal each explains. Click one
   to focus it and dim the rest.
 - **Choose what is labeled**, as in Skyline's spectrum graph: the document's transitions, the ions
-  found in the library spectrum, or all ions of the chosen types (a, b, c, x, y, z) and charges. You can
+  found in the library spectrum, or all ions of the chosen types (a, b, c, x, y, z, z• and z') and charges. You can
   also show m/z values, or show every ion on a shared peak.
 - **Step through scans** with the arrow keys.
 
@@ -238,7 +262,7 @@ and Ctrl+A selects every protein. Any mix works: several proteins, or peptides f
 
 With *Follow Skyline* on, the selection stays in step with Skyline's Targets view in both directions.
 Selecting in Skyline selects and scrolls to the same elements in Glimpse, and selecting in Glimpse
-selects them in Skyline (up to 1,000 elements at a time).
+selects them in Skyline. A selection of more than 1,000 elements is not sent to Skyline.
 
 ### Zooming
 
@@ -247,6 +271,8 @@ right-drag to stretch an axis. *Reset zoom* above the plot, a double-click or a 
 the whole run or spectrum, with intensity from zero.
 
 ### Settings
+
+*Every setting, its default and range: [Parameters](docs/parameters.md).*
 
 *Settings...* on the toolbar opens these tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
 
@@ -293,8 +319,9 @@ Measured on a 69,000-precursor, 620,000-transition, 17-replicate document with A
 
 The TIC is drawn while the file is still being read, so the run takes shape within seconds.
 
-The vendor reader, not the disk, limits a pass, so Glimpse reads on several threads, each with its own
-open copy of the file: one per four logical processors, up to six. Six readers read the run above 2.4
+The vendor reader, not the disk, limits a pass, so Glimpse reads a Thermo `.raw` file on several threads,
+each with its own open copy of the file: one per four logical processors, up to six. mzML and mzXML are read
+on one thread. Six readers read the run above 2.4
 times faster than one; more add memory (about 0.5 GB each) but no speed.
 
 ## Install in Skyline
@@ -314,7 +341,8 @@ Glimpse reads Thermo `.raw`, mzML and mzXML for now (see [Vendor readers](#vendo
 
 Glimpse also runs on its own, the way Skyline-PRISM does. Install the tool in Skyline once (above),
 start it from the Tools menu, and click **Add to Start Menu** at the right of the toolbar. From then on
-*Start > MacCoss Lab, UW > Skyline Glimpse* opens Glimpse with no Skyline running. A Skyline tool zip
+*Start > MacCoss Lab, UW > Skyline Glimpse* opens Glimpse without Skyline. (It first tries once to connect to the
+Skyline that last advertised itself in `%USERPROFILE%\.skyline-mcp`, and runs on its own when that fails.) A Skyline tool zip
 has no install step of its own, and Skyline keeps its tools in its program folder, which moves with
 every Skyline update; Glimpse points the shortcut at the new folder each time it starts from the Tools
 menu, so the shortcut survives updates.
@@ -334,6 +362,8 @@ Started that way (or as `SkylineGlimpse.exe <data file or .sky>`):
   Skyline window to follow, so Follow Skyline stays off.
 
 ## Build
+
+*How the code is organized, threaded and tested: [Architecture](docs/architecture.md).*
 
 Glimpse is .NET 10 / WPF / ScottPlot 5. It reads data files with
 [pwiz-sharp](https://github.com/ProteoWizard/pwiz), the .NET port of ProteoWizard, which it expects as
@@ -379,7 +409,7 @@ Skyline, as Open document... does (it never saves it).
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`: it checks out
 pwiz-sharp at the commit pinned in [`checkout-pwiz-sharp`](.github/actions/checkout-pwiz-sharp/action.yml),
-runs the tests with a 90% line-coverage gate on every Glimpse project, then packages and launch-verifies
+runs the tests with a 90% line-coverage gate on every Glimpse project the tests reference (all but the WPF app), then packages and launch-verifies
 `SkylineGlimpse.zip` and keeps it as a build artifact. The Panorama test (`Category=PanoramaData`) is skipped
 there, since CI has no Panorama credentials. [`release.yml`](.github/workflows/release.yml) builds the zip for a `v*` tag and publishes
 the GitHub Release.
@@ -392,7 +422,8 @@ pwsh build/mutation.ps1      # Stryker.NET mutation testing: do the tests catch 
 ```
 
 Coverage shows which code the tests ran; the mutation score shows whether a wrong answer in that code
-would have failed a test. Reports land in `build/mutation/<project>/reports/`.
+would have failed a test. Reports land in `build/mutation/<project>/reports/`, with the project named in lower
+case without `Glimpse.` (`build/mutation/core/reports/mutation-report.html`).
 
 ### Releases
 
@@ -413,10 +444,11 @@ project.
 
 | Project | |
 |---|---|
-| `src/Glimpse.Core` | Pure logic: document model, scan index, peptide assignment, chromatograms, heatmaps, XICs |
+| `src/Glimpse.Core` | Pure logic: document model, scan index, peptide assignment, chromatograms, heatmaps, XICs, ion calibration, each MS/MS spectrum's top peaks |
+| `src/Glimpse.Features` | Signal found without the document: the Hardklor port and Kronik linking (peptide-like signal, the `.hk` cache), the charge-state summary, and the glycopeptide and phosphate-loss MS/MS flags |
 | `src/Glimpse.Library` | BiblioSpec `.blib` reader |
-| `src/Glimpse.Plotting` | ScottPlot plottables (spectrum sticks, many-trace XICs) and the figure style |
-| `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz-sharp |
+| `src/Glimpse.Plotting` | ScottPlot plottables (spectrum sticks, many-trace XICs), the figure style, and the saved settings |
+| `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz-sharp, and `PwizEnvelopeModel`, the isotope model behind the Hardklor port |
 | `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`); reading a closed `.sky` with the installed Skyline; the Start Menu shortcut |
 | `src/Glimpse.App` | WPF window and tool-inf manifest |
 | `tests/Glimpse.Tests` | xUnit, using pwiz's Thermo test files and a fake Skyline that speaks its pipe protocol |

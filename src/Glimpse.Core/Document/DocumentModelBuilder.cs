@@ -1,7 +1,7 @@
 namespace Glimpse.Core.Document;
 
 /// <summary>
-/// Builds a <see cref="DocumentModel"/> from two Skyline report exports, using Skyline's invariant
+/// Builds a <see cref="DocumentModel"/> from Skyline report exports (transitions, peaks and result files), using Skyline's invariant
 /// column names (<see cref="TransitionColumns"/>, <see cref="PeakColumns"/>).
 /// </summary>
 /// <remarks>

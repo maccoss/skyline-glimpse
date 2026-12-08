@@ -42,7 +42,7 @@
                               ToolTip="Show or hide the properties panel" />
                 <Separator />
                 <Button Content="Settings..." Click="OnSettings"
-                        ToolTip="Plot text and line sizes, and the ion calibration factors (α) per instrument" />
+                        ToolTip="Plot sizes, ion calibration (α), document peptides, and the peptide-like and glyco/phospho search settings" />
                 <Separator />
                 <Button x:Name="ShortcutButton" Content="Add to Start Menu" Click="OnCreateShortcut" />
             </ToolBar>
