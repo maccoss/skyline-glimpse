@@ -135,33 +135,57 @@ search settings, the isotope model or the *Centroid* choice change. For the run 
 
 ### Glycopeptide and phosphate-loss spectra
 
-*The rules in detail: [Feature finding](docs/feature-finding.md).*
+*The rules in detail: [Feature finding](docs/feature-finding.md#8-glycopeptide-and-phosphate-loss-msms-flags).*
 
-While a file is read, Glimpse keeps the 50 most intense peaks of every MS/MS spectrum, and classifies the
-spectra by their fragments afterwards (again, without reading the file, when the settings, the document's
-MS/MS tolerance or the peptide-like search change). Peaks are matched with the document's MS/MS tolerance;
-without a document, GlyCounter's 15 ppm, or 0.5 m/z for ion trap spectra. Profile spectra are not classified,
-as they are not searched for envelopes.
-
-- **Glyco:** a spectrum is a likely glycopeptide by GlyCounter's oxonium-ion rules (Riley lab,
-  [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter)): enough of its 17 common
-  oxonium ions (or all 60) among the 25 most intense peaks (8; 5 when Hex, 163.06, is among them), making up
-  at least 20% of the TIC (15% with Hex). ETD, ECD and EThcD spectra need half GlyCounter's ions and 5% of
-  the TIC (none with Hex, which takes 5% off), whatever the TIC setting, and are searched twice as deep.
-- **-H3PO4:** a spectrum whose precursor loses phosphoric acid (-49.0 m/z at 2+, -32.7 at 3+) as one of its
-  10 most intense peaks. Its precursors are the persistent peptide-like envelopes in its isolation window in the
-  MS1 scan before it, those left unfragmented in the spectrum itself, and the ion DDA selected.
+While a file is read, Glimpse keeps every MS/MS peak near an oxonium ion or a precursor's loss of phosphoric
+acid, however weak, with its rank among all the spectrum's peaks, and classifies the spectra by their fragments
+afterwards (again, without reading the file, when the settings, the document's MS/MS tolerance or the
+peptide-like search change). Peaks are matched with the document's MS/MS tolerance; without a document,
+GlyCounter's 15 ppm, or 0.5 m/z for ion trap spectra. Profile spectra are not classified, as they are not
+searched for envelopes.
 
 As Kronik links MS1 envelopes, a fragment counts only when it persists: the kept peaks of each isolation
 window's spectra are linked across time by the same Kronik code, and a peak must be linked in at least 2
-spectra with 1 missed spectrum allowed (2 of 3 in a row). A spectrum whose window does not repeat (DDA) is
-judged alone. The H3PO4 loss looks only at the MS1 scan just before the spectrum. Settings (Glyco and
-phospho) change the ions looked for and needed, the TIC fraction, the depth, the loss's rank and the
-persistence rules.
+spectra with 1 missed spectrum allowed (2 of 3 in a row).
 
-The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab draw a point for each flagged spectrum, at its
-oxonium-ion signal or its loss peak; *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step
-through them. A flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
+**DIA: persistence, and regions.** A DIA spectrum holds 20 to 100 peptides, and a glycopeptide's oxonium ions
+can be 1% of another peptide's fragments, so no rank or share of the TIC is asked of them. Instead Kronik links
+findings across each window's spectra, and the linked runs are retention-time regions:
+
+- **Glyco:** the oxonium ions of one glycopeptide rise and fall together. Each ion's persistent fragment is
+  clustered with others that peak within a spectrum of it and whose profiles correlate (0.8), and a cluster with
+  enough ions (GlyCounter's number, below) is a glycopeptide: the spectra where they are found together, at least
+  2, are likely glycopeptides. Other peptides' fragments that happen to sit near an oxonium ion persist too, but
+  peak at their own times. On a HeLa run without enrichment this leaves 497 spectra of 97,500 (62 regions),
+  against 84,860 when the ions only had to persist; at ion-trap resolution, decoy ions form as many clusters, so
+  a region there is a place to look.
+- **-H3PO4:** a loss of phosphoric acid (-49.0 m/z at 2+, -32.7 at 3+) from a precursor is flagged when the
+  same precursor (m/z and charge) loses it in neighboring spectra. A peak that is one precursor's loss in one
+  spectrum and another's in the next is chance, not a phosphopeptide. Experimental: on an unenriched Astral
+  run few of these regions are phosphopeptides DIA-NN identified. The precursors are the persistent
+  peptide-like envelopes in the window in the MS1 scan just before the spectrum, and those left unfragmented in
+  the spectrum itself.
+
+**DDA: GlyCounter's rules.** A spectrum whose window does not repeat is judged alone:
+
+- **Glyco:** GlyCounter's oxonium-ion rules (Riley lab,
+  [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter)): enough of its 17 common oxonium
+  ions (or all 60) among the 25 most intense peaks (8; 5 when Hex, 163.06, is among them), making up at least
+  20% of the TIC (15% with Hex). ETD, ECD and EThcD spectra need half GlyCounter's ions and 5% of the TIC
+  (none with Hex, which takes 5% off), whatever the TIC setting, and are searched twice as deep.
+- **-H3PO4:** the precursor (the selected ion, or an envelope as above) loses phosphoric acid as one of the
+  spectrum's 10 most intense peaks.
+
+Only the oxonium ions inside a spectrum's scan range are looked for and counted toward GlyCounter's number:
+an Astral or Stellar MS/MS scan from 200 m/z holds 11 of the 17 common ions, and needs 5.
+
+Settings (Glyco and phospho) change the ions looked for and needed, the DDA TIC fraction, depth and loss rank,
+and the persistence rules.
+
+The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab shade each DIA region and draw a point for each
+flagged spectrum, at its oxonium-ion signal or its loss peak; in DIA they show how many regions and spectra
+were found. *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step through the flagged spectra. A
+flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
 
 ### Charge states
 

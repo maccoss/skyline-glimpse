@@ -136,19 +136,19 @@ public sealed record GlimpseSettings
     /// <summary>Glyco MS/MS: look for all 60 of GlyCounter's oxonium ions, not only its 17 common ones.</summary>
     public bool MsmsAllOxoniumIons { get; init; }
 
-    /// <summary>Glyco MS/MS: oxonium ions a likely glycopeptide needs among its most intense peaks; 0 for GlyCounter's rule.</summary>
+    /// <summary>Glyco MS/MS: oxonium ions a likely glycopeptide needs (persistent in DIA, among the most intense peaks in DDA); 0 for GlyCounter's rule.</summary>
     public int MsmsMinOxoniumIons { get; init; }
 
-    /// <summary>Glyco MS/MS: the least fraction of the spectrum's TIC its oxonium ions make up (GlyCounter: 0.20 for HCD).</summary>
+    /// <summary>Glyco MS/MS, spectra judged alone (DDA): the least fraction of the TIC the oxonium ions make up (GlyCounter: 0.20 for HCD).</summary>
     public double MsmsMinOxoniumFraction { get; init; } = 0.20;
 
-    /// <summary>Glyco MS/MS: oxonium ions count only among this many of the most intense peaks (GlyCounter: 25; twice for ETD).</summary>
+    /// <summary>Glyco MS/MS, spectra judged alone (DDA): oxonium ions count only among this many of the most intense peaks (GlyCounter: 25; twice for ETD).</summary>
     public int MsmsOxoniumDepth { get; init; } = 25;
 
-    /// <summary>-H3PO4: the loss is flagged when its peak is among this many of the most intense peaks.</summary>
+    /// <summary>-H3PO4, spectra judged alone (DDA): the loss is flagged when its peak is among this many of the most intense peaks.</summary>
     public int MsmsPhosphoMaxRank { get; init; } = 10;
 
-    /// <summary>MS/MS fragments: the fewest spectra of an isolation window a peak must be linked across (Kronik) to count.</summary>
+    /// <summary>MS/MS fragments: the fewest spectra of an isolation window a peak, and a flagged spectrum's finding, must be linked across (Kronik) to count.</summary>
     public int MsmsFragmentMinScans { get; init; } = 2;
 
     /// <summary>MS/MS fragments: spectra in a row of a window that may miss a peak before it stops persisting.</summary>
@@ -157,7 +157,7 @@ public sealed record GlimpseSettings
     /// <summary>Ranges the search settings are kept in.</summary>
     public const int MaxHardklorCharge = 10, MaxDepth = 10, MaxGapTolerance = 5, MaxMinScans = 20;
 
-    /// <summary>Ranges the MS/MS flag settings are kept in (50 peaks of each spectrum are kept; ETD looks twice as deep).</summary>
+    /// <summary>Ranges the MS/MS flag settings are kept in (GlyCounter's depth; ETD looks twice as deep, within the 255 ranks kept).</summary>
     public const int MaxOxoniumIons = 60, MaxOxoniumDepth = 25, MaxPhosphoRank = 50;
 
     public const double MinIdotP = 0.5, MaxIdotP = 0.99;

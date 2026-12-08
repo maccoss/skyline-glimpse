@@ -47,7 +47,7 @@ The settings ride on different stages, so a change redoes only the stage it belo
 | Effect | Settings | What happens after OK |
 |---|---|---|
 | **Redraw** | Plots, Ion calibration, `PeptideLikeMs1MinCharge`, `PeptideLikeLabelDecimals` | Every plot and the open spectrum are drawn again. Nothing is read or searched. |
-| **Classify again** | Glyco and phospho | The MS/MS spectra are classified again from the 50 peaks per spectrum kept when the file was read. The file is not read. |
+| **Classify again** | Glyco and phospho | The MS/MS spectra are classified again from the peaks kept near the oxonium ions and the loss bands when the file was read. The file is not read. |
 | **Measure the document again** | `ExtendMs1Isotopes` | A second pass reads the open file's spectra again to measure the document peptides' signals. The peptide-like search is not redone. |
 | **Search again** | Hardklor and Kronik settings | The search runs while a file is read, so Glimpse asks whether to read the open file again now. *No* keeps the old search for this file; the next file opened uses the new settings. A saved search (`.hk` file) made with other settings is not used: the file is searched again. |
 
@@ -148,30 +148,35 @@ not used.
 
 ## Glyco and phospho
 
-How MS/MS spectra are flagged as likely glycopeptides (GlyCounter's oxonium-ion rules) and as losing H3PO4
-([methods.md](methods.md)). Every change here classifies the open file's spectra again without reading it.
+How MS/MS spectra are flagged as likely glycopeptides (oxonium ions) and as losing H3PO4, and how DIA regions are
+found ([feature-finding.md](feature-finding.md#8-glycopeptide-and-phosphate-loss-msms-flags)). DDA spectra, whose
+windows do not repeat, are judged alone by GlyCounter's rules; the settings marked DDA apply only to them. DIA
+spectra are judged by persistence: the ions, or the same precursor's loss, in neighboring spectra of the window.
+Every change here classifies the open file's spectra again without reading it.
 
 | UI label | JSON key | Type | Default | Range | What it changes |
 |---|---|---|---|---|---|
 | Look for all 60 oxonium ions (else GlyCounter's 17 common ones) | `MsmsAllOxoniumIons` | true/false | `false` | | Which oxonium ions are looked for: GlyCounter's 17 common ones, or its full list of 60 |
-| Ions needed (0 for GlyCounter's rule, up to 60) | `MsmsMinOxoniumIons` | whole number | `0` | 0 to 60 | Oxonium ions a spectrum needs among its most intense peaks. `0` uses GlyCounter's rule: 4 when fewer than 6 ions are looked for, half of them up to 15, else 8; 5 when Hex (163.06) is among the most intense peaks and the rule asks for more. ETD, ECD and EThcD spectra need half of the rule's number. A number set here is used as is, for every dissociation |
-| Least fraction of the TIC | `MsmsMinOxoniumFraction` | number | `0.20` | 0 to 1 | The share of the spectrum's TIC the oxonium ions found must make up. Hex lowers it by 0.05. ETD, ECD and EThcD spectra always use 0.05 (0 with Hex), whatever is set here |
-| Among the most intense peaks | `MsmsOxoniumDepth` | whole number | `25` | 1 to 25 | An oxonium ion counts toward those needed only among this many of the most intense peaks. ETD, ECD and EThcD look twice as deep (50) |
-| Flag when among the most intense peaks | `MsmsPhosphoMaxRank` | whole number | `10` | 1 to 50 | A spectrum is flagged -H3PO4 when the loss peak (-49.0 m/z at 2+, -32.7 at 3+) is at least this intense a peak |
-| Missed spectra allowed in a row | `MsmsFragmentGapTolerance` | whole number | `1` | 0 to 5 | A fragment keeps persisting past this many spectra of its isolation window in a row without it |
-| Fewest spectra a fragment is in | `MsmsFragmentMinScans` | whole number | `2` | 1 to 20 | A fragment found in fewer of its window's spectra does not count. `1` counts every peak. DDA spectra, whose windows do not repeat, are judged alone |
+| Ions needed (0 for GlyCounter's rule, up to 60) | `MsmsMinOxoniumIons` | whole number | `0` | 0 to 60 | Oxonium ions a spectrum needs (DDA: among its most intense peaks; DIA: co-eluting ones). `0` uses GlyCounter's rule, counting only the ions inside the spectrum's scan range (11 of the 17 common ones for an MS/MS scan from 200 m/z): 4 when fewer than 6 ions are looked for, half of them up to 15, else 8; 5 when Hex (163.06) is found (DDA: among the most intense peaks) and the rule asks for more. ETD, ECD and EThcD spectra need half of the rule's number. A number set here is used as is, for every dissociation |
+| DDA: least fraction of the TIC | `MsmsMinOxoniumFraction` | number | `0.20` | 0 to 1 | DDA only. The share of the spectrum's TIC the oxonium ions found must make up. Hex lowers it by 0.05. ETD, ECD and EThcD spectra always use 0.05 (0 with Hex), whatever is set here |
+| DDA: among the most intense peaks | `MsmsOxoniumDepth` | whole number | `25` | 1 to 25 | DDA only. An oxonium ion counts toward those needed only among this many of the most intense peaks. ETD, ECD and EThcD look twice as deep (50) |
+| DDA: flag when among the most intense peaks | `MsmsPhosphoMaxRank` | whole number | `10` | 1 to 50 | DDA only. A spectrum is flagged -H3PO4 when the loss peak (-49.0 m/z at 2+, -32.7 at 3+) is at least this intense a peak |
+| Missed spectra allowed in a row | `MsmsFragmentGapTolerance` | whole number | `1` | 0 to 5 | A fragment, or a precursor's loss, keeps persisting past this many spectra of its isolation window in a row without it |
+| Fewest spectra a fragment or finding is in | `MsmsFragmentMinScans` | whole number | `2` | 1 to 20 | A fragment found in fewer of its window's spectra does not count; in DIA, a spectrum is flagged only when co-eluting oxonium ions together, or the same precursor's loss, are in this many spectra, which make a region. `1` counts every peak. DDA spectra are judged alone |
 
 As on the Peptide-like tab, each number's label in the window ends with its range, and a value outside it is
 refused.
 
 Fixed in code, not settings:
 
-- 50 peaks are kept per MS/MS spectrum while the file is read, which is why the depth stops at 25 (50 for ETD)
-  and the loss rank at 50.
+- While the file is read, every MS/MS peak within 0.06 m/z (0.6 for an ion trap) of an oxonium ion or of a
+  precursor's loss is kept, however weak, with its rank among all the spectrum's peaks (up to 255).
+- In DIA, the oxonium ions of one glycopeptide co-elute: an ion joins a cluster when its fragment peaks within 1
+  spectrum of the cluster's strongest ion and its profile correlates with it by at least 0.8.
 - The H3PO4 loss is looked for from 2+ and 3+ precursors only.
 - Peaks are matched with the Skyline document's MS/MS tolerance. With no document, or a tolerance Glimpse cannot
-  use: 15 ppm (GlyCounter's), or 0.5 m/z for ion trap spectra. Fragments are linked across spectra with the
-  same tolerance.
+  use: 15 ppm (GlyCounter's), or 0.5 m/z for ion trap spectra. Fragments and precursor losses are linked across
+  spectra with the same tolerance. A tolerance wider than the 0.06 m/z kept finds nothing more.
 
 ## View options on the main window
 
@@ -221,10 +226,10 @@ the numbers.
 | Ion count (`IonCalibration`) | intensity x injection time / 1000 / α | Skyline's LcPeakIonMetrics: intensity x injection time / 1000 | Ion counts 1/α of Skyline's for a calibrated instrument (about 1/10 for an Orbitrap) |
 | Oxonium ions (`MsmsAllOxoniumIons`) | 17 common | GlyCounter's "Check Common Ions": 17 | None |
 | Ions needed (`MsmsMinOxoniumIons`) | GlyCounter's rule | GlyCounter's rule | None |
-| TIC fraction (`MsmsMinOxoniumFraction`) | 0.20 (ETD 0.05) | GlyCounter: 0.20 for HCD, 0.05 for ETD | None |
-| Oxonium depth (`MsmsOxoniumDepth`) | 25 (ETD 50) | GlyCounter: 25, twice for ETD | None |
+| TIC fraction (`MsmsMinOxoniumFraction`) | 0.20 (ETD 0.05), DDA only | GlyCounter: 0.20 for HCD, 0.05 for ETD | None for DDA. In DIA no share of the TIC is needed: a glycopeptide among 20 to 100 peptides can be 1% of the signal |
+| Oxonium depth (`MsmsOxoniumDepth`) | 25 (ETD 50), DDA only | GlyCounter: 25, twice for ETD | None for DDA. In DIA every persistent ion counts |
 | Tolerance without a document (fixed) | 15 ppm; 0.5 m/z for ion trap spectra | GlyCounter: 15 ppm; its ion trap tolerance is in Da | |
-| Fragment persistence (`MsmsFragmentMinScans`, `MsmsFragmentGapTolerance`) | 2 spectra, 1 missed | Glimpse's own; `MsmsFragmentMinScans` 1 judges each spectrum alone | Fewer flags from one-off peaks |
+| Fragment persistence (`MsmsFragmentMinScans`, `MsmsFragmentGapTolerance`) | 2 spectra, 1 missed | Glimpse's own; `MsmsFragmentMinScans` 1 counts every peak | Fewer flags from one-off peaks; in DIA, flags only where the ions co-elute, or a precursor's loss persists |
 
 ## Command line and environment
 

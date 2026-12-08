@@ -26,6 +26,8 @@ public enum Polarity : byte
 /// <param name="Polarity">Scan polarity.</param>
 /// <param name="Centroided">True when the peak list is centroided (by the instrument or the vendor library).</param>
 /// <param name="Analyzer">The mass analyzer that recorded the scan (its ion calibration α depends on it).</param>
+/// <param name="ScanLower">Lower limit of the scan window (m/z), NaN when absent.</param>
+/// <param name="ScanUpper">Upper limit of the scan window (m/z), NaN when absent.</param>
 public readonly record struct ScanHeader(
     int Index,
     byte MsLevel,
@@ -40,8 +42,18 @@ public readonly record struct ScanHeader(
     int PeakCount,
     Polarity Polarity,
     bool Centroided,
-    MassAnalyzer Analyzer = MassAnalyzer.Unknown)
+    MassAnalyzer Analyzer = MassAnalyzer.Unknown,
+    float ScanLower = float.NaN,
+    float ScanUpper = float.NaN)
 {
+    /// <summary>
+    /// True when <paramref name="mz"/> is inside the scan's m/z range (the scan window the instrument measured,
+    /// <c>ScanLower</c> to <c>ScanUpper</c>), or the range is not known. An Astral MS/MS scan starts at 200 m/z,
+    /// so the oxonium ions below it can never be seen there.
+    /// </summary>
+    public bool ScanRangeContains(double mz) =>
+        (float.IsNaN(ScanLower) || mz >= ScanLower) && (float.IsNaN(ScanUpper) || mz <= ScanUpper);
+
     /// <summary>True when the scan has an isolation window, i.e. it is an MSn scan with precursor information.</summary>
     public bool HasIsolationWindow => !double.IsNaN(IsolationLower) && !double.IsNaN(IsolationUpper);
 

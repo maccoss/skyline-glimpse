@@ -114,7 +114,7 @@ public class PeptideLikeRunTests
         using var source = PwizMsDataSource.Open(path);
         var clock = Stopwatch.StartNew();
         using var observer = new PeptideLikeObserver(new AnalyzerEnvelopeFinder(new PwizEnvelopeModel()));
-        var top = new MsmsTopPeaksObserver();
+        var top = new MsmsPeaksObserver(Glimpse.Features.Msms.MsmsClassifier.PeakTargets(Glimpse.Features.Msms.MsmsFlagSettings.Default));
         var index = ScanIndexBuilder.Build(source, centroid: true, new IScanObserver[] { observer, top });
         var pass = clock.Elapsed;
         var signal = observer.Completion.GetAwaiter().GetResult();
@@ -127,7 +127,7 @@ public class PeptideLikeRunTests
         var flags = Glimpse.Features.Msms.MsmsClassifier.Classify(top.Result!, index.Headers, Glimpse.Features.Msms.MsmsFlagSettings.Default, tolerance, signal);
         _out.WriteLine($"MS/MS flags ({tolerance.Describe()}) in {flagClock.Elapsed.TotalSeconds:0.00} s: {flags.GlycoScans.Count:N0} likely glycopeptide, "
             + $"{flags.Glyco.Count:N0} with an oxonium ion, {flags.PhosphoScans.Count:N0} -H3PO4 flagged ({flags.PhosphoLoss.Count:N0} with a loss peak) "
-            + $"of {flags.Ms2Scans:N0} MS/MS; sources {string.Join(", ", flags.PhosphoLoss.Values.GroupBy(c => c.Source).Select(g => $"{g.Key} {g.Count():N0}"))}");
+            + $"of {flags.Ms2Scans:N0} MS/MS in {flags.Regions.Count:N0} regions; sources {string.Join(", ", flags.PhosphoLoss.Values.GroupBy(c => c.Source).Select(g => $"{g.Key} {g.Count():N0}"))}");
         var byScan = signal.IntensityByScan();
         double Fraction(int level) => index.IndicesOfLevel(level).Where(i => !double.IsNaN(byScan[i])).Sum(i => byScan[i])
             / index.IndicesOfLevel(level).Where(i => !double.IsNaN(byScan[i])).Sum(i => index[i].TotalIonCurrent);

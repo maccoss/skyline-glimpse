@@ -346,8 +346,8 @@ adds interpolated values for missed scans, and this does not.
 - `scanWindows`: the m/z range each scan covers (SIM, boxcar). A scan whose range misses the feature is skipped
   without counting as a gap (`:115-117`), Kronik's SIM/boxcar skip. No caller passes it yet.
 - `tolerance`: a function giving the largest difference (Da) for a seed of a given mass, in place of the ppm
-  tolerance (`:104`). The MS/MS flags use it to link fragment peaks with the tolerance they are matched with
-  (Section 8.4).
+  tolerance (`:104`). The MS/MS flags use it to link fragment peaks and precursor losses with the tolerance they are
+  matched with (Sections 8.3 and 8.5).
 
 ---
 
@@ -439,30 +439,64 @@ and `FeaturesWithoutSignal` says how many (`:116-121`).
 
 ## 8. Glycopeptide and phosphate-loss MS/MS flags
 
-These flags classify MS/MS spectra by their fragments. Peaks come from the same pass; the classification runs
-after it, and again, without reading the file, whenever its settings, the document's MS/MS tolerance or the
-peptide-like search change (`src/Glimpse.App/MainWindow.Msms.cs:48-65`).
+These flags classify MS/MS spectra by their fragments, and in DIA find the retention-time **regions** where a
+glycopeptide or a phosphopeptide elutes. Peaks come from the same pass; the classification runs after it, and
+again, without reading the file, whenever its settings, the document's MS/MS tolerance or the peptide-like search
+change (`src/Glimpse.App/MainWindow.Msms.cs:51-66`).
+
+The two acquisitions are judged differently. GlyCounter's rules were written for DDA, where a spectrum holds one
+precursor and its oxonium ions are among its most intense peaks. A DIA spectrum holds 20 to 100 peptides, so a
+glycopeptide's ions can be 1% of another peptide's fragments: ranks and shares of the TIC say nothing about it.
+DIA spectra are judged instead by **persistence**: the ions must be in neighboring spectra of the same window,
+rising and falling together (**co-elution**), and a loss must be the same precursor's in a run of spectra.
 
 ### 8.1 The peaks kept
 
-`MsmsTopPeaksObserver` (`src/Glimpse.Core/Scans/MsmsTopPeaks.cs:94-178`) keeps, for every centroided MS/MS
-spectrum, its **50** most intense peaks with signal (`DefaultDepth`, `:97`): twice GlyCounter's oxonium depth of
-25, for ETD. Peaks of equal intensity rank by index (`:160`). Each kept peak stores its m/z, intensity and rank
-(1 = most intense), about 9 bytes a peak (`:8`). The spectrum's selected ion and charge (DDA) and whether it was
-dissociated by electrons are kept too. ETD, ECD and EThcD count as electron dissociation (`:149-153`).
+`MsmsPeaksObserver` (`src/Glimpse.Core/Scans/MsmsPeaks.cs:159-247`) keeps, for every centroided MS/MS spectrum,
+**every** peak with signal near a target, however weak (`MsmsPeakTargets.Ranges`, `:40-62`):
 
-Profile spectra are left out (`:133`): their top samples would be the flanks of a few strong peaks. Ion trap
-MS/MS spectra are kept and classified (unlike the envelope search).
+- the 60 oxonium ions, ± 0.06 m/z (± 0.6 for an ion trap, `:31-37`), whichever ions Settings look for
+  (`MsmsClassifier.PeakTargets`, `src/Glimpse.Features/Msms/MsmsClassifier.cs:192-193`);
+- the loss bands: the isolation window shifted down by H3PO4 / *z* for *z* = 2 and 3, widened by the same
+  half-width, where any precursor in the window would show its loss;
+- the selected ion's loss at each of those charges (DDA).
+
+Each kept peak stores its m/z, intensity and rank among **all** the spectrum's peaks (1 = most intense; equal
+intensities by m/z, `:233-235`), about 9 bytes a peak. Ranks stop at 255 (`MaxRank`, `:111`): the 255th peak and
+every one below it rank 255. The spectrum's selected ion and charge (DDA) and whether it was dissociated by
+electrons are kept too. ETD, ECD and EThcD count as electron dissociation (`:206-210`).
+
+Profile spectra are left out (`:190`): their samples would be the flanks of a few strong peaks. Ion trap MS/MS
+spectra are kept and classified (unlike the envelope search).
+
+A tolerance wider than the half-width kept (0.06 m/z is 294 ppm at HexNAc's 204 and 46 ppm at 1,300) cannot find a
+peak that was not kept.
 
 ### 8.2 Tolerance
 
 A peak matches an ion within the document's MS/MS (product) tolerance when a document with precursors is open
-and that tolerance is usable (`MainWindow.Msms.cs:43-46`). Without one, each spectrum's analyzer sets it: GlyCounter's 15 ppm, or ± 0.5 m/z
-for an ion trap (unit resolution) (`MsmsClassifier.cs:118-119`).
+and that tolerance is usable (`MainWindow.Msms.cs:44-46`). Without one, each spectrum's analyzer sets it:
+GlyCounter's 15 ppm, or ± 0.5 m/z for an ion trap (unit resolution) (`MsmsClassifier.cs:184-185`).
 
-### 8.3 Glycopeptides: GlyCounter's oxonium-ion rules
+### 8.3 Fragment persistence
 
-The rules and ion list come from GlyCounter (Riley Research Group, University of Washington,
+As Kronik links MS1 envelopes, a fragment peak counts only when it persists (`MsmsClassifier.Persistence`,
+`MsmsClassifier.cs:263-319`):
+
+- The MS/MS spectra are grouped into series by isolation window, to 0.01 m/z as the envelope search groups them,
+  and by analyzer (`:266-280`). A spectrum with no isolation window falls in one series per analyzer.
+- Each series' kept peaks are linked with the same `Kronik.Link` (Section 4): each peak is an "envelope" of mass =
+  its m/z and charge 1. The tolerance function gives half the width of the matching window at that m/z (`:302`),
+  so the ppm setting is not used (`FragmentLinking`, `:56`).
+- Defaults: a peak must be linked in at least 2 spectra (`FragmentMinScans`, `:38`), with 1 missed spectrum in a
+  row allowed (`FragmentGapTolerance`, `:41`): 2 of 3 in a row. Settings: 1-20 spectra, 0-5 missed. With 1
+  spectrum, every peak counts. The same two settings govern the DIA calls (Sections 8.4 and 8.5).
+- **Judged alone:** a series with one spectrum, and every spectrum of a run with more than 1,000 series (DDA,
+  `:285-299`), is judged alone: all its kept peaks persist, GlyCounter's rules apply, and no region is formed.
+
+### 8.4 Glycopeptides
+
+The ions and GlyCounter's rules come from GlyCounter (Riley Research Group, University of Washington,
 [riley-research/GlyCounter](https://github.com/riley-research/GlyCounter), MIT License).
 
 **The ions** (`Msms/OxoniumIons.cs`). All 60 positive-mode oxonium ions GlyCounter lists
@@ -471,23 +505,16 @@ mannose-6-phosphate (2), sialic acids (14), fucosylated ions (6) and oligosaccha
 arginine immonium ions are left out: they are not oxonium ions (`:9-10`). By default Glimpse looks for GlyCounter's
 17 common ions, its "Check Common Ions" selection (`:44-54`): HexNAc 204.0867 and its fragments 126.055, 138.055,
 144.0655, 168.0655 and 186.0761; Hex 163.0601; NeuAc 292.1027 and NeuAc-H2O 274.0921; NeuGc 308.0976 and
-NeuGc-H2O 290.0870; LeX/A
-512.1974; HexNAc-Hex 366.1395 and its sialylated forms 657.2349 and 673.2297; HexNAc2-Hex3 893.3245; and Man-P
-243.0264. Settings can switch to all 60.
+NeuGc-H2O 290.0870; LeX/A 512.1974; HexNAc-Hex 366.1395 and its sialylated forms 657.2349 and 673.2297;
+HexNAc2-Hex3 893.3245; and Man-P 243.0264. Settings can switch to all 60.
 
-**The test** (`MsmsClassifier.Glyco`, `MsmsClassifier.cs:235-278`):
+**Each spectrum** (`MsmsClassifier.Glyco`, `MsmsClassifier.cs:340-388`):
 
-1. Find each ion's peak: the most intense **persistent** kept peak inside the tolerance window (`:253`,
-   Section 8.5). Two ions that match one peak (819.2877 and 819.2908 at 15 ppm) count that peak once, for both
-   its signal and its rank (`:260-267`).
-2. **Depth:** an ion counts toward the number needed only when its peak is among the 25 most intense
-   (`OxoniumPeakDepth`, `:22`; settings 1-25, `GlimpseSettings.cs:161`). ETD, ECD and EThcD spectra search twice as
-   deep, 50 (`:240`).
-3. **Hex credit:** Hex (163.0601, `OxoniumIons.cs:57`) among the most intense peaks (within the depth, `:258-259`)
-   lowers both bars: the ions needed under GlyCounter's rule, and the TIC fraction. Oligomannose gives less
-   oxonium signal.
-4. **Ions needed** (`GlyCounterRequiredIons`, `MsmsClassifier.cs:125-132`, from GlyCounter's
-   `CalculateRequiredIons`), from the number of ions looked for:
+1. Find each ion's peak: the most intense **persistent** kept peak inside the tolerance window
+   (`FindPersistent`, `:322-333`). Two ions that match one peak (819.2877 and 819.2908 at 15 ppm) count that peak
+   once, for both its signal and its rank (`:372`).
+2. **Ions needed** (`GlyCounterRequiredIons`, `:199-206`, from GlyCounter's `CalculateRequiredIons`), from the
+   number of ions looked for, and whether Hex (163.0601, `OxoniumIons.cs:57`) was found:
 
    | Ions looked for | Without Hex | With Hex |
    |---|---|---|
@@ -495,48 +522,91 @@ NeuGc-H2O 290.0870; LeX/A
    | 6 to 15 | half (rounded down) | 5 when half is above 5, else half |
    | more than 15 (17 common, or all 60) | 8 | 5 |
 
-   For electron dissociation the number is halved, rounded down (`:272`): 4, or 2 with Hex. A number set in
-   Settings (1-60, `GlimpseSettings.cs:140`, `:161`; 0 means GlyCounter's rule) replaces the rule and is not halved.
-5. **TIC fraction:** the summed intensity of the matched peaks over the spectrum's TIC must reach 20%
-   (`MinOxoniumFraction`, `:19`), or 5% for electron dissociation (`:274`). Hex adds 0.05 to the fraction
-   (`:276`): 15% for HCD with Hex.
+   Only the ions inside the spectrum's scan range are looked for (`ScanHeader.ScanRangeContains`, from the scan
+   window the reader reports; every ion when it reports none): an ion the instrument did not measure can never be
+   found. Astral and Stellar MS/MS scans start at 200 m/z, below which a scan cannot go without losing its high
+   end, so 11 of the 17 common ions are looked for there (5 needed), and Hex, at 163, never gives its credit. An
+   mzXML file has no scan window; pwiz takes each scan's lowest and highest peak instead.
 
-The spectrum is a likely glycopeptide when it meets both: ions within the depth ≥ ions needed, and the fraction
-(plus the Hex credit) ≥ the threshold (`:276`).
+   For electron dissociation the number is halved, rounded down (`:382`): 4, or 2 with Hex. A number set in
+   Settings (1-60; 0 means GlyCounter's rule) replaces the rule and is not halved. Oligomannose gives less oxonium
+   signal: hence the Hex credit.
 
-### 8.4 Phosphate loss
+**Judged alone (DDA): GlyCounter's call** (`:345`, `:384-386`). An ion counts toward the number needed only when
+its peak is among the 25 most intense (`OxoniumPeakDepth`, `:25`; settings 1-25). ETD, ECD and EThcD spectra
+search twice as deep, 50. Hex counts for its credit only within that depth too. And the summed intensity of the
+matched peaks over the spectrum's TIC must reach 20% (`MinOxoniumFraction`, `:22`), or 5% for electron
+dissociation; Hex adds 0.05 to the fraction (15% for HCD with Hex). The spectrum is a likely glycopeptide when
+it meets both.
 
-`MsmsClassifier.PhosphoLoss` (`MsmsClassifier.cs:282-331`) looks for a peak at a precursor's m/z less H3PO4 / *z*
-(97.97689557287 Da, `src/Glimpse.Core/Chemistry/ModifiedSequence.cs:22`): -48.99 m/z at 2+, -32.66 at 3+. Only
-charges 2 and 3 are tried (`PhosphoCharges`, `:28`). The precursors come from three places:
+**In DIA: co-elution** (`CoElutingGlyco`, `:401-501`). Every persistent ion counts, whatever its rank or share
+of the TIC, and no spectrum is flagged on its own. The ions of one glycopeptide are fragments of one precursor:
+they rise and fall together. Persistence alone does not show that. In a dense DIA window, other peptides'
+fragments near an oxonium ion's m/z persist too, as those peptides elute: on a HeLa run (Stellar, ion trap, 4 m/z
+windows, ± 0.5 m/z), 95,046 of 97,500 spectra had a persistent peak at some oxonium ion. So the window's oxonium
+ions are clustered by co-elution, from the fragment features Kronik found (Section 8.3):
 
-- **selected:** the ion the instrument selected, with its charge (DDA) (`:321-322`).
+1. Each fragment feature within the tolerance of an oxonium ion is a candidate, with the ions it matches.
+   Candidates are taken as seeds, strongest first (by the feature's most intense spectrum).
+2. A candidate joins a seed's cluster when its most intense spectrum is within 1 spectrum of the seed's
+   (`CoElutionApexTolerance`, `:47`; `:454`), and its profile correlates with the seed's by at least 0.8
+   (Pearson, over both features' spectra, absent counting as 0; `MinCoElution`, `:53`; `Correlation`, `:541`):
+   the shape, not the signal. Two flat profiles correlate 1.
+3. The cluster's ions are counted as the most ions its peaks can stand for, each peak for one ion
+   (`DistinctIons`, `:509`): two peaks near HexNAc are one ion. GlyCounter's number applies, lowered by Hex
+   found in the cluster.
+4. The spectra where enough of the cluster's ions are present together are likely glycopeptides, when there are
+   at least `FragmentMinScans` of them (2). They make a **glycopeptide region**: its first and last spectra, its
+   apex (the most ion signal) and its count (`:498`). The cluster's features are used up; a seed that fails uses
+   up nothing.
+
+On that HeLa run, linking spectra that each had enough persistent ions flagged 84,860 spectra; co-elution
+flags 497 in 62 regions. Its MS/MS scans run from 200 to 1500 m/z, so 5 of the 11 ions inside them are needed;
+when all 17 were counted (8 needed), it flagged 10, in 5 regions in the run's last 12 seconds. Version 26.3.0 (the
+50 most intense peaks, the TIC fraction) flagged 0.
+
+**Chance clusters.** At ± 0.5 m/z (ion trap) these regions are what chance gives: shifting every ion by the same
+-5, -3, +3 or +5 Da (decoy ions no glycan gives) forms 46 to 52 clusters of 5 or more co-eluting ions on that run,
+against 41 with the real ions. A clean HexNAc ladder is still worth a look, but on unit-resolution DIA a region
+is a place to look, not evidence of a glycopeptide. On an Astral run of human brain (no enrichment, 15 ppm), the
+real and decoy ions formed no cluster of 5.
+
+### 8.5 Phosphate loss
+
+`MsmsClassifier.PhosphoLosses` (`MsmsClassifier.cs:566-615`) looks for a peak at a precursor's m/z less H3PO4 /
+*z* (97.97689557287 Da, `src/Glimpse.Core/Chemistry/ModifiedSequence.cs:22`): -48.99 m/z at 2+, -32.66 at 3+.
+Only charges 2 and 3 are tried (`PhosphoCharges`, `:31`). The precursors come from three places:
+
+- **selected:** the ion the instrument selected, with its charge (DDA) (`:606`).
 - **MS1:** the persistent peptide-like envelopes inside the spectrum's isolation window in the last MS1 scan before
-  it (`:326-327`). Only that scan: an older MS1 scan is never used, and when that scan was not searched there is no
+  it (`:611`). Only that scan: an older MS1 scan is never used, and when that scan was not searched there is no
   MS1 precursor.
 - **MS2:** persistent envelopes inside the window in the spectrum itself, the precursor left unfragmented
-  (`:328`). These exist only for DIA (Section 2.5).
+  (`:612`). These exist only for DIA (Section 2.5).
 
 The envelope sources need an isolation window and a finished peptide-like search; the precursor m/z is
-(*M* + *z* × proton) / *z* (`:315`). For each precursor the loss peak is the most intense persistent kept peak
-inside the tolerance window. The most intense loss peak over all precursors is kept (`:300`). The spectrum is
-flagged when that peak's rank is at most 10 (`PhosphoLossMaxRank`, `:25`; settings 1-50, `GlimpseSettings.cs:161`).
+(*M* + *z* × proton) / *z* (`:599`). For each precursor the loss peak is the most intense persistent kept peak
+inside the tolerance window; one peak found at one charge counts once (`:581`).
 
-### 8.5 Fragment persistence
+**Judged alone (DDA):** a loss is flagged when its peak ranks at most 10 among the spectrum's peaks
+(`PhosphoLossMaxRank`, `:28`; settings 1-50, `:587`).
 
-As Kronik links MS1 envelopes, a fragment peak counts only when it persists (`MsmsClassifier.Persistence`,
-`MsmsClassifier.cs:169-219`):
+**In DIA: co-persistence** (`CoPersistentLosses`, `:623-646`). In a window with many peptides, a persistent peak
+49 m/z below one of its precursors can be chance. So each loss is keyed by its **precursor**: an "envelope" of mass
+= the precursor's m/z, its charge and the loss peak's intensity, linked by Kronik along the window's spectra at
+half the tolerance's width (`:634`). A loss is flagged when the same precursor loses H3PO4 in at least 2 spectra
+of 3 in a row; a peak that is one precursor's loss in one spectrum and another's in the next is not. Its rank
+does not matter. Each linked feature is a **-H3PO4 region**, at its precursor's m/z and charge.
 
-- The MS/MS spectra are grouped into series by isolation window, to 0.01 m/z as the envelope search groups them,
-  and by analyzer (`:180-185`). A spectrum with no isolation window falls in one series per analyzer.
-- Each series' kept peaks are linked with the same `Kronik.Link` (Section 4): each peak is an "envelope" of mass =
-  its m/z and charge 1. The tolerance function gives half the width of the matching window at that m/z (`:203`,
-  `:214`), so the ppm setting is not used (`FragmentLinking`, `:40`).
-- Defaults: a peak must be linked in at least 2 spectra (`FragmentMinScans`, `:34`), with 1 missed spectrum in a
-  row allowed (`FragmentGapTolerance`, `:37`): 2 of 3 in a row. Settings: 1-20 spectra, 0-5 missed
-  (`GlimpseSettings.cs:158`). With 1 spectrum, every peak counts.
-- **DDA, and windows that do not repeat:** a series with one spectrum, and every spectrum of a run with more than
-  1,000 series (`:188-201`), is judged alone: all its kept peaks persist.
+Of a spectrum's losses, a flagged one is shown before a stronger one that is not, then the most intense
+(`:249`).
+
+### 8.6 Regions
+
+`MsmsFlags.Regions` (`MsmsClassifier.cs:246`) lists every region of both kinds by first spectrum, a glycopeptide
+before a loss that starts in the same one. The chromatogram shades each region from its first spectrum's
+retention time to its last (`MainWindow.Msms.cs:180-191`), when the scan filter accepts its apex, and draws the
+flagged spectra over it. A DDA run has no regions: its spectra are judged alone.
 
 ---
 
@@ -549,8 +619,8 @@ As Kronik links MS1 envelopes, a fragment peak counts only when it persists (`Ms
 | Hardklor, one spectrum | One heap pop per peak taken (log *n*); per peak, up to 7 charges × 3 alignments × one model match; RefineHits over neighbors within ± 0.5 m/z | Worker threads, during the pass |
 | Kronik, one series | Sort all envelopes by intensity (*N* log *N*); per seed, a binary search per scan walked, until the gap is exceeded | One task after the pass, series in turn |
 | Peptide-like trace | One sweep over the envelopes' peaks per MS1 charge limit, cached (`PeptideLikeObserver.cs:300`, `:363-374`) | On demand |
-| MS/MS top peaks | Sort each MS/MS spectrum's peaks by intensity | The pass thread |
-| MS/MS flags | Kronik per window series; per spectrum, ions × 50 kept peaks | A background task after the pass |
+| MS/MS peaks kept | Sort each MS/MS spectrum's peaks by intensity (for ranks); keep those in the target ranges | The pass thread |
+| MS/MS flags | Kronik per window series over the kept peaks, then over the losses; per window, oxonium-ion features clustered seed by seed (correlations over their spectra); per spectrum, ions × kept peaks | A background task after the pass |
 
 The pass is bound by the vendor reader: on an Astral run it takes about 400 µs a spectrum and the observers about
 60 (`ScanIndexBuilder.cs:13-14`).
@@ -560,7 +630,7 @@ The pass is bound by the vendor reader: on an Astral run it takes about 400 µs 
 Section 2.6 covers the search. Linking runs on one task after every worker has finished (`PeptideLikeObserver.cs:132-147`);
 it reads only the finished, immutable results. Cancelling the pass cancels the workers through a linked token and
 leaves `Completion` cancelled (`:66`, `:150-157`). The MS/MS classification checks its cancellation token at each
-window series and at each MS/MS scan whose index is a multiple of 1,024 (`MsmsClassifier.cs:152-153`, `:191`).
+window series and at each MS/MS scan whose index is a multiple of 1,024 (`MsmsClassifier.cs:226-227`, `:241`, `:288`).
 
 ### 9.3 Determinism
 
@@ -577,7 +647,7 @@ count:
 - **A saved search** rebuilds the same features: seeds by intensity, then earliest position (`HkFile.cs:317`).
 - **Labels** re-run Hardklor and demand an exact match with the search (Section 5.2), so a label never disagrees
   with the trace.
-- **MS/MS top peaks** rank equal intensities by index (`MsmsTopPeaks.cs:160`).
+- **MS/MS peaks** rank equal intensities by index (`MsmsPeaks.cs:235`); regions sort by first spectrum, then kind (`MsmsClassifier.cs:246`).
 
 ---
 

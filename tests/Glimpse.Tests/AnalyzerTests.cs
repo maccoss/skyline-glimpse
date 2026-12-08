@@ -55,6 +55,70 @@ public class AnalyzerTests
     }
 
     [Fact]
+    public void AScanKeepsItsScanWindow()
+    {
+        // mzXML's startMz/endMz are the scan window: an Astral MS/MS scan from 200 m/z.
+        var header = ReadMzxml(MzxmlRun.Replace("lowMz=", "startMz=\"200\" endMz=\"2000\" lowMz=")).Header;
+        Assert.Equal((200f, 2000f), (header.ScanLower, header.ScanUpper));
+        Assert.False(header.ScanRangeContains(199.99));
+        Assert.True(header.ScanRangeContains(200));
+        Assert.True(header.ScanRangeContains(2000));
+        Assert.False(header.ScanRangeContains(2000.01));
+
+        // pwiz takes an mzXML scan's peak range (lowMz, highMz) when it has no startMz; with neither, no range is
+        // known and every m/z may be in it.
+        Assert.Equal((100f, 100f), (ReadMzxml(MzxmlRun).Header.ScanLower, ReadMzxml(MzxmlRun).Header.ScanUpper));
+        var unknown = ReadMzxml(MzxmlRun.Replace("lowMz=\"100\" highMz=\"100\" ", "")).Header;
+        Assert.Equal((float.NaN, float.NaN), (unknown.ScanLower, unknown.ScanUpper));
+        Assert.True(unknown.ScanRangeContains(126.055));
+    }
+
+    [Theory]
+    [InlineData(float.NaN, 2000f, 126.055, true)]
+    [InlineData(float.NaN, 2000f, 2000.5, false)]
+    [InlineData(200f, float.NaN, 199.5, false)]
+    [InlineData(200f, float.NaN, 5000, true)]
+    public void AScanRangeWithOneLimitChecksOnlyThatLimit(float lower, float upper, double mz, bool inside) =>
+        Assert.Equal(inside, (default(ScanHeader) with { ScanLower = lower, ScanUpper = upper }).ScanRangeContains(mz));
+
+    private static SpectrumData ReadMzxml(string mzxml)
+    {
+        var dir = Directory.CreateTempSubdirectory("glimpse-mzxml");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "run.mzXML");
+            File.WriteAllText(path, mzxml);
+            using var source = PwizMsDataSource.Open(path);
+            return source.ReadSpectrum(0, centroid: false);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    private const string MzxmlRun = """
+        <?xml version="1.0" encoding="ISO-8859-1"?>
+        <mzXML xmlns="http://sashimi.sourceforge.net/schema_revision/mzXML_3.2">
+          <msRun scanCount="1" startTime="PT90S" endTime="PT90S">
+            <parentFile fileName="file://C:/run.raw" fileType="RAWData" fileSha1="0000000000000000000000000000000000000000"/>
+            <msInstrument msInstrumentID="1">
+              <msManufacturer category="msManufacturer" value="Thermo Scientific"/>
+              <msModel category="msModel" value="Orbitrap Exploris 480"/>
+              <msIonisation category="msIonisation" value="nanoelectrospray"/>
+              <msMassAnalyzer category="msMassAnalyzer" value="orbitrap"/>
+              <msDetector category="msDetector" value="inductive detector"/>
+            </msInstrument>
+            <dataProcessing centroided="1"><software type="conversion" name="test" version="1"/></dataProcessing>
+            <scan num="1" scanType="Full" centroided="1" msLevel="1" peaksCount="1" polarity="+" retentionTime="PT90S"
+                  lowMz="100" highMz="100" basePeakMz="100" basePeakIntensity="10" totIonCurrent="10">
+              <peaks compressionType="none" compressedLen="0" precision="64" byteOrder="network" contentType="m/z-int">QFkAAAAAAABAJAAAAAAAAA==</peaks>
+            </scan>
+          </msRun>
+        </mzXML>
+        """;
+
+    [Fact]
     public void AnMzxmlScanGetsTheFilesOnlyAnalyzer()
     {
         // mzXML describes the instrument once; pwiz attaches it to no scan, so the scan falls back to it.

@@ -578,8 +578,8 @@ public partial class MainWindow : Window
         /// <summary>The peptide-like signal, once the search has finished.</summary>
         public Features.PeptideLikeSignal? PeptideLike { get; set; }
 
-        /// <summary>The most intense peaks of each MS/MS spectrum, kept by the pass to classify spectra by their fragments.</summary>
-        public MsmsTopPeaks? TopPeaks { get; private init; }
+        /// <summary>Each MS/MS spectrum's peaks near oxonium ions and its precursors' losses, kept by the pass to classify spectra by their fragments.</summary>
+        public MsmsPeaks? MsmsPeaks { get; private init; }
 
         /// <summary>The MS/MS spectra flagged by their fragments, once classified.</summary>
         public Features.Msms.MsmsFlags? MsmsFlags { get; set; }
@@ -617,8 +617,8 @@ public partial class MainWindow : Window
             try
             {
                 var heatmap = new IntensityHeatmapAccumulator();
-                var topPeaks = new MsmsTopPeaksObserver();
-                var observers = new List<IScanObserver> { heatmap, topPeaks };
+                var msmsPeaks = new MsmsPeaksObserver(Features.Msms.MsmsClassifier.PeakTargets(Features.Msms.MsmsFlagSettings.Default));
+                var observers = new List<IScanObserver> { heatmap, msmsPeaks };
                 if (document is not null)
                     observers.Add(document);
                 if (peptideLike is not null)
@@ -627,7 +627,7 @@ public partial class MainWindow : Window
                 return new LoadedRun(index, heatmap.Result!, reader, centroid)
                 {
                     Signals = document?.Result, PeptideLikeSearch = peptideLike, SavedSearch = saved, SearchStamp = stamp,
-                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge, TopPeaks = topPeaks.Result,
+                    EnvelopeFinder = envelopeFinder, SearchMaxCharge = search.MaxCharge, MsmsPeaks = msmsPeaks.Result,
                 };
             }
             catch
