@@ -10,9 +10,10 @@ using ScottPlot;
 namespace Glimpse.App;
 
 /// <summary>
-/// MS/MS spectra flagged by their fragments: likely glycopeptides (GlyCounter's oxonium ions) and the loss of
-/// H3PO4 from a precursor in the isolation window. Classified from the top peaks kept in the scan pass, again
-/// whenever the peptide-like search ends, the document's MS/MS tolerance changes, or the settings do.
+/// MS/MS spectra flagged by their fragments: likely glycopeptides (oxonium ions) and the loss of H3PO4 from a
+/// precursor in the isolation window, and in DIA the retention-time regions where they persist. Classified from
+/// the peaks the scan pass kept near those ions, again whenever the peptide-like search ends, the document's
+/// MS/MS tolerance changes, or the settings do.
 /// </summary>
 public partial class MainWindow
 {
@@ -50,7 +51,7 @@ public partial class MainWindow
     /// <summary>Classify the open run's MS/MS spectra again when anything they depend on changed.</summary>
     private async Task ClassifyMsmsAsync()
     {
-        if (_run is not { TopPeaks: { } peaks } run)
+        if (_run is not { MsmsPeaks: { } peaks } run)
             return;
         var inputs = new MsmsInputs(MsmsSettings, MsmsTolerance, run.PeptideLike);
         if (inputs == run.MsmsInputs)
@@ -75,7 +76,8 @@ public partial class MainWindow
             return;
         run.MsmsFlags = flags;
         App.WriteLog($"MS/MS flags for {Path.GetFileName(run.Index.FilePath)} ({inputs.Tolerance?.Describe() ?? "15 ppm, ion trap 0.5 m/z"}): {flags.GlycoScans.Count:N0} likely glycopeptide "
-            + $"and {flags.PhosphoScans.Count:N0} -H3PO4 spectra of {flags.Ms2Scans:N0}{(flags.IsDda ? " (DDA: spectra judged alone)" : "")}"
+            + $"and {flags.PhosphoScans.Count:N0} -H3PO4 spectra of {flags.Ms2Scans:N0}, in {Regions(flags, MsmsRegionKind.Glyco):N0} glyco and "
+            + $"{Regions(flags, MsmsRegionKind.PhosphoLoss):N0} -H3PO4 regions{(flags.IsDda ? " (DDA: spectra judged alone)" : "")}"
             + $"{(flags.HadPeptideLikePrecursors ? "" : ", before the peptide-like search")}, {clock.ElapsedMilliseconds:N0} ms");
         ShowMsmsFlags();
     }
@@ -86,8 +88,8 @@ public partial class MainWindow
         var flags = _run?.MsmsFlags;
         GlycoCheck.IsEnabled = flags is not null;
         PhosphoCheck.IsEnabled = flags is not null;
-        GlycoCheck.Content = flags is null ? "Glyco" : $"Glyco ({flags.GlycoScans.Count:N0})";
-        PhosphoCheck.Content = flags is null ? "-H3PO4" : $"-H3PO4 ({flags.PhosphoScans.Count:N0})";
+        GlycoCheck.Content = flags is null ? "Glyco" : $"Glyco ({Counted(flags, flags.GlycoScans, MsmsRegionKind.Glyco)})";
+        PhosphoCheck.Content = flags is null ? "-H3PO4" : $"-H3PO4 ({Counted(flags, flags.PhosphoScans, MsmsRegionKind.PhosphoLoss)})";
         if (_run is null || flags is null)
             return;   // a run just loaded draws itself
         UpdateFlagFilters();
@@ -95,6 +97,12 @@ public partial class MainWindow
         if (_currentScan >= 0)
             _ = ShowSpectrumAsync(_currentScan);
     }
+
+    private static int Regions(MsmsFlags flags, MsmsRegionKind kind) => flags.Regions.Count(r => r.Kind == kind);
+
+    /// <summary>"12 regions, 40 spectra" in DIA; "40 spectra" when spectra are judged alone (DDA).</summary>
+    private static string Counted(MsmsFlags flags, IReadOnlySet<int> scans, MsmsRegionKind kind) =>
+        flags.IsDda ? $"{scans.Count:N0}" : $"{Regions(flags, kind):N0} regions, {scans.Count:N0} spectra";
 
     /// <summary>The "Glyco MS/MS" and "-H3PO4 MS/MS" scan filters, after "All scans", for the current flags; the selection kept.</summary>
     private void UpdateFlagFilters()
@@ -145,7 +153,8 @@ public partial class MainWindow
 
     /// <summary>
     /// One point per flagged spectrum the chromatogram's scan filter accepts (every flagged spectrum when it shows
-    /// MS1): its oxonium-ion signal, or its H3PO4-loss peak, in the chosen units.
+    /// MS1): its oxonium-ion signal, or its H3PO4-loss peak, in the chosen units; and behind them, each region the
+    /// flags persist in, shaded from its first flagged spectrum to its last.
     /// </summary>
     private void AddFlagTraces(Plot plot, ScanFilter filter, IntensityUnits units, IYAxis axis, bool dimmed)
     {
@@ -168,10 +177,29 @@ public partial class MainWindow
             points.Axes.YAxis = axis;
         }
 
+        void Spans(MsmsRegionKind kind, Color color)
+        {
+            foreach (var region in flags.Regions)
+            {
+                if (region.Kind != kind || !Shown(region.ApexScan))
+                    continue;
+                var span = plot.Add.HorizontalSpan(_run.Index[region.FirstScan].RetentionTime, _run.Index[region.LastScan].RetentionTime,
+                    color.WithAlpha(0.12));
+                span.LineStyle.Width = 0;
+                span.Axes.YAxis = axis;
+            }
+        }
+
         if (GlycoCheck.IsChecked == true)
+        {
+            Spans(MsmsRegionKind.Glyco, GlycoColor);
             Points(flags.GlycoScans, s => flags.Glyco[s].Intensity, "Glyco MS/MS oxonium ions", GlycoColor);
+        }
         if (PhosphoCheck.IsChecked == true)
+        {
+            Spans(MsmsRegionKind.PhosphoLoss, PhosphoColor);
             Points(flags.PhosphoScans, s => flags.PhosphoLoss[s].Intensity, "-H3PO4 peak", PhosphoColor);
+        }
     }
 
     private bool ShowsFlagTraces => _run?.MsmsFlags is not null && (GlycoCheck.IsChecked == true || PhosphoCheck.IsChecked == true);
@@ -207,10 +235,12 @@ public partial class MainWindow
             return "";
         var text = "";
         if (flags.Glyco.TryGetValue(scan, out var g))
-            text += $"  {(g.IsLikely ? "likely glycopeptide: " : "")}{g.Ions.Count} oxonium ion{(g.Ions.Count == 1 ? "" : "s")} "
-                + $"({g.WithinDepth} of {g.Required} needed in the top peaks), {g.TicFraction:P0} of TIC";
+            text += $"  {(g.IsLikely ? "likely glycopeptide: " : "")}{g.Ions.Count} persistent oxonium ion{(g.Ions.Count == 1 ? "" : "s")} "
+                + (g.JudgedAlone ? $"({g.Counted} of {g.Required} needed in the top peaks), {g.TicFraction:P0} of TIC"
+                    : $"({g.Required} needed){(g.HasEnoughIons && !g.IsLikely ? ", not co-eluting in the neighboring spectra" : "")}, {g.TicFraction:P1} of TIC");
         if (flags.PhosphoLoss.TryGetValue(scan, out var p))
-            text += $"  -H3PO4 from {p.PrecursorMz:0.000} {p.Charge}+ ({p.Source}), rank {p.Rank}{(p.IsFlagged ? "" : " (not flagged)")}";
+            text += $"  -H3PO4 from {p.PrecursorMz:0.000} {p.Charge}+ ({p.Source}), rank {p.Rank}{(p.Rank >= MsmsPeaks.MaxRank ? " or lower" : "")}"
+                + (p.IsFlagged ? "" : p.JudgedAlone ? " (not flagged)" : " (not in the neighboring spectra)");
         return text;
     }
 }

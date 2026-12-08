@@ -205,7 +205,7 @@ Everything that needs every spectrum's peaks rides on **one pass** over the file
 | Rider | Gives |
 |---|---|
 | Heatmap accumulator | The MS1 and MS2 heatmaps |
-| MS/MS top peaks | The 50 most intense peaks of each MS/MS spectrum, for the Glyco and -H3PO4 flags |
+| MS/MS peaks | The peaks of each MS/MS spectrum near the oxonium ions and the H3PO4 losses, however weak, for the Glyco and -H3PO4 flags |
 | Document signals (with a document that has peaks in this file) | XICs, Assigned signal, assigned fraction, peptides per spectrum |
 | Peptide-like search (unless a saved `run.hk` matches) | Hardklor envelopes on worker threads, linked by Kronik after the pass |
 

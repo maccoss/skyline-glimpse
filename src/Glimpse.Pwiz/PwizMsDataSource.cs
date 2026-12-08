@@ -174,10 +174,13 @@ public sealed partial class PwizMsDataSource : IMsDataSource
             : s.HasCVParam(CVID.MS_negative_scan) ? Polarity.Negative
             : Polarity.Unknown;
 
+        var window = scan is { ScanWindows.Count: > 0 } ? scan.ScanWindows[0] : null;
         return new ScanHeader(
             index, (byte)Math.Clamp(level, 0, 255), rt, (float)injectionMs,
             target, lower, upper, tic, bpMz, (float)bpI, mz.Length, polarity,
-            s.HasCVParam(CVID.MS_centroid_spectrum), AnalyzerOf(scan?.InstrumentConfiguration ?? defaultConfiguration));
+            s.HasCVParam(CVID.MS_centroid_spectrum), AnalyzerOf(scan?.InstrumentConfiguration ?? defaultConfiguration),
+            (float)(window?.CvParamValueOrDefault(CVID.MS_scan_window_lower_limit, double.NaN) ?? double.NaN),
+            (float)(window?.CvParamValueOrDefault(CVID.MS_scan_window_upper_limit, double.NaN) ?? double.NaN));
     }
 
     /// <summary>

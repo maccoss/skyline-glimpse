@@ -66,7 +66,7 @@ project gives `Glimpse.Tests` its internals (`InternalsVisibleTo`).
 
 | Project | Owns | Must not reference |
 |---|---|---|
-| `src/Glimpse.Core` | The reader seam's types (`IMsDataSource`, `SpectrumData`, `ScanHeader`), the scan pass (`ScanIndexBuilder`, `IScanObserver`, `ScanIndex`), the document model and its builder, chemistry and tolerances, peptide assignment (`DocumentSignalObserver`, `SpectrumAnnotator`, `SpectrumCandidates`), chromatograms and XICs, heatmaps, ion calibration and unit conversion, MS/MS top peaks, the log roll-over | Anything. No UI, no pwiz types, no packages (`Glimpse.Core.csproj`) |
+| `src/Glimpse.Core` | The reader seam's types (`IMsDataSource`, `SpectrumData`, `ScanHeader`), the scan pass (`ScanIndexBuilder`, `IScanObserver`, `ScanIndex`), the document model and its builder, chemistry and tolerances, peptide assignment (`DocumentSignalObserver`, `SpectrumAnnotator`, `SpectrumCandidates`), chromatograms and XICs, heatmaps, ion calibration and unit conversion, the MS/MS peaks kept, the log roll-over | Anything. No UI, no pwiz types, no packages (`Glimpse.Core.csproj`) |
 | `src/Glimpse.Features` | Signal found without the document: the Hardklor port (`Hardklor/`), Kronik linking, `PeptideLikeObserver`, the `.hk` file and where it is kept (`HkFile`, `HkStore`), `ChargeStateSummary`, the MS/MS flags (`Msms/`) | pwiz. Isotope distributions come through `IEnvelopeModel`, which `Glimpse.Pwiz` implements (`Glimpse.Features.csproj` comment) |
 | `src/Glimpse.Library` | `BlibLibrary`: BiblioSpec `.blib` metadata up front, peaks on demand, read-only SQLite connections without pooling | Anything but Core |
 | `src/Glimpse.Plotting` | ScottPlot plottables (`StickPlottable`, `MultiTracePlottable`), `FigureStyle`, `PeptideColors`, and `GlimpseSettings` (the saved settings) | WPF, so tests can render and inspect plots (`Glimpse.Plotting.csproj` comment) |
@@ -93,7 +93,7 @@ Only `Glimpse.Pwiz` references pwiz types. Every other project reads data files 
 - `SpectrumData`: one spectrum's header, its peak arrays in ascending m/z, and the descriptive details the
   Properties panel shows.
 - `ScanHeader`: the fixed-size facts kept for every spectrum (index, MS level, retention time in minutes,
-  injection time in ms, isolation window, analyzer, TIC and so on), small so that a 300,000-spectrum run costs
+  injection time in ms, isolation window, scan window, analyzer, TIC and so on), small so that a 300,000-spectrum run costs
   a few tens of MB (`ScanHeader.cs:11-13`).
 
 `PwizMsDataSource` opens `.raw` (Thermo), `.mzML`, `.mzXML`, `.mz5` and `.mzML.gz`
@@ -157,7 +157,7 @@ flowchart TD
         Build["ScanIndexBuilder.Build"]
         Index["ScanIndex<br/>every ScanHeader"]
         Heat["IntensityHeatmapAccumulator<br/>MS1 and MS2 intensity maps"]
-        Top["MsmsTopPeaksObserver<br/>50 peaks of each MS/MS spectrum"]
+        Top["MsmsPeaksObserver<br/>MS/MS peaks near oxonium ions and losses"]
         DocObs["DocumentSignalObserver<br/>assigned signal, XICs, claims, 4 heatmap grids"]
         PL["PeptideLikeObserver<br/>Hardklor on worker threads"]
         File --> Build --> Index
@@ -234,7 +234,7 @@ Opening a file runs `LoadedRun.Load` (`MainWindow.xaml.cs:604`), which makes the
 | Observer | Attached when | Produces |
 |---|---|---|
 | `IntensityHeatmapAccumulator` (Core) | Always | `IntensityHeatmaps`: MS1 peaks binned 1 Th, MS2 TIC painted across each isolation window, up to 2,000 RT columns, ions kept per analyzer so each can be divided by its own α later (`IntensityHeatmapAccumulator.cs:39`) |
-| `MsmsTopPeaksObserver` (Core) | Always | `MsmsTopPeaks`: the 50 most intense peaks of every MS/MS spectrum with their ranks, the selected ion and charge, and whether the dissociation was electron-driven (`MsmsTopPeaks.cs:97`). About 9 bytes a peak |
+| `MsmsPeaksObserver` (Core) | Always | `MsmsPeaks`: every peak of each MS/MS spectrum within 0.06 m/z (0.6 for an ion trap) of an oxonium ion or of a precursor's H3PO4 loss, however weak, with its rank among all the spectrum's peaks (up to 255), the selected ion and charge, and whether the dissociation was electron-driven (`MsmsPeaks.cs:159`). About 9 bytes a peak |
 | `DocumentSignalObserver` (Core) | The document has precursors and peaks in this file | `DocumentSignals`: per spectrum the assigned intensity and the number of precursors in their peak; per precursor its MS1 and MS2 XICs over the integrated peak plus 1 min, and the peaks it claimed (with their m/z); the MS1 and MS2 assigned-fraction and peptides-per-spectrum grids |
 | `PeptideLikeObserver` (Features) | No usable `.hk` file for this run and these settings | Hardklor envelopes of every centroided MS1 scan and every DIA MS2 scan, found on worker threads while the file is read; `Completion` gives the `PeptideLikeSignal` after Kronik linking |
 
@@ -263,9 +263,12 @@ Nothing below reads the file again.
 - **The `.hk` file.** A finished search is saved by `HkStore.Save` beside the raw file, else in the cache. When
   a usable one exists at open, no `PeptideLikeObserver` runs; `HkFile.TryRead` reads it after the pass instead.
   A signal read back keeps each scan's totals but not each envelope's peaks (`PeptideLikeSignal.HasPeaks`).
-- **MS/MS classification.** `MsmsClassifier.Classify` works from `MsmsTopPeaks`, the headers, the Glyco and
+- **MS/MS classification.** `MsmsClassifier.Classify` works from `MsmsPeaks`, the headers, the Glyco and
   phospho settings, the document's MS/MS tolerance and the peptide-like features (the precursors whose
-  phosphate loss is looked for). It runs once after the pass and again when any of those change.
+  phosphate loss is looked for). DDA spectra are judged alone by GlyCounter's rules; DIA spectra by persistence,
+  with Kronik linking each window's fragments and its precursors' losses, and the oxonium-ion fragments clustered
+  by co-elution, into retention-time regions (`MsmsFlags.Regions`). It runs once after the pass and again when
+  any of those change.
 - **Charge summary.** `ChargeStateSummary.Build` counts the MS1 features by charge, split by whether the
   document claimed the base peak of the feature's apex, from `PeptideLikeSignal` and `DocumentSignals`.
 - **Chromatograms and XICs.** `RunChromatogram.Build` makes the TIC and base peak from the `ScanIndex` headers
@@ -425,7 +428,7 @@ what the pass produced and what is worked out later:
 
 | Member | Set by |
 |---|---|
-| `Index` (`ScanIndex`), `Heatmaps`, `TopPeaks`, `Centroid` | The pass |
+| `Index` (`ScanIndex`), `Heatmaps`, `MsmsPeaks`, `Centroid` | The pass |
 | `Signals` (`DocumentSignals`) | The pass, or a later document pass; set to null when stale |
 | `PeptideLikeSearch` (the observer still finishing), `SavedSearch` (a `.hk` path), `SearchStamp`, `EnvelopeFinder`, `SearchMaxCharge` | `Load`, from the search settings at open |
 | `PeptideLike` (`PeptideLikeSignal`) | `AwaitPeptideLikeAsync`, when the search or the `.hk` read finishes |
@@ -439,7 +442,7 @@ what the pass produced and what is worked out later:
 | Plot sizes, ion calibration, peptide-like MS1 charge | Redraw (`ApplyFigureSettings`); the charge summary is recounted if its key changed |
 | Units (intensity or ions), scan filter, XIC options, heatmap level | Redraw (`OnViewOptionChanged`); XICs rebuilt from `DocumentSignals` when the request changed |
 | Label options | The current spectrum is read and annotated again |
-| Glyco and phospho settings, the document's MS/MS tolerance, the peptide-like search finishing | MS/MS flags reclassified from the kept top peaks |
+| Glyco and phospho settings, the document's MS/MS tolerance, the peptide-like search finishing | MS/MS flags and regions reclassified from the kept peaks |
 | *Document peptides* (extend MS1 isotopes), a new document | `DocumentSignalsGate.InputsChanged`, then a document pass over the open file |
 | Hardklor or Kronik settings | Glimpse asks whether to read the file again now; otherwise they apply to the next file opened (`MainWindow.xaml.cs:89-98`) |
 | *Centroid* | Applies when a file is opened |

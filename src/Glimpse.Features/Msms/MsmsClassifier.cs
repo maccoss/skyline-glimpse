@@ -15,28 +15,44 @@ public sealed record MsmsFlagSettings
     /// <summary>Oxonium ions a glycopeptide spectrum needs; 0 for GlyCounter's rule (<see cref="MsmsClassifier.GlyCounterRequiredIons"/>).</summary>
     public int MinOxoniumIons { get; init; }
 
-    /// <summary>The least fraction of a spectrum's TIC its oxonium ions must make up (GlyCounter's HCD default; ETD uses 0.05).</summary>
+    /// <summary>
+    /// Spectra judged alone (DDA): the least fraction of the TIC the oxonium ions must make up (GlyCounter's HCD
+    /// default; ETD uses 0.05). A DIA spectrum, which holds many peptides, is judged by persistence instead.
+    /// </summary>
     public double MinOxoniumFraction { get; init; } = 0.20;
 
-    /// <summary>An oxonium ion counts toward the number needed only among this many of the most intense peaks (twice this for ETD).</summary>
+    /// <summary>Spectra judged alone (DDA): an oxonium ion counts only among this many of the most intense peaks (twice this for ETD).</summary>
     public int OxoniumPeakDepth { get; init; } = 25;
 
-    /// <summary>A phosphate loss is flagged when its peak is among this many of the most intense peaks.</summary>
+    /// <summary>Spectra judged alone (DDA): a phosphate loss is flagged when its peak is among this many of the most intense peaks.</summary>
     public int PhosphoLossMaxRank { get; init; } = 10;
 
     /// <summary>Precursor charges whose loss of H3PO4 is looked for (-49.0 m/z at 2+, -32.7 at 3+).</summary>
     public IReadOnlyList<int> PhosphoCharges { get; init; } = new[] { 2, 3 };
 
     /// <summary>
-    /// Fragment persistence, as Kronik links MS1 envelopes: a peak counts only when it is linked across at
-    /// least this many spectra of its isolation window (1 counts every peak).
+    /// Persistence, as Kronik links MS1 envelopes: a fragment counts only when it is linked across at least this
+    /// many spectra of its isolation window, and a DIA spectrum is flagged only when co-eluting oxonium ions (or the
+    /// same precursor's loss) are found together in at least this many (1 counts every peak).
     /// </summary>
     public int FragmentMinScans { get; init; } = 2;
 
     /// <summary>Spectra in a row of the same window that may miss a fragment before it stops persisting (1 with 2 scans: 2 of 3).</summary>
     public int FragmentGapTolerance { get; init; } = 1;
 
-    /// <summary>The Kronik linking of fragment peaks (the m/z tolerance comes from the classification's).</summary>
+    /// <summary>
+    /// DIA: oxonium ions of one glycopeptide co-elute. Their fragment features' most intense spectra may differ by at
+    /// most this many spectra of the window.
+    /// </summary>
+    public int CoElutionApexTolerance { get; init; } = 1;
+
+    /// <summary>
+    /// DIA: oxonium ions of one glycopeptide co-elute. The least Pearson correlation of an ion's profile with the
+    /// cluster's strongest ion, over both features' spectra (absent counts as 0): the shape, not the signal.
+    /// </summary>
+    public double MinCoElution { get; init; } = 0.8;
+
+    /// <summary>The Kronik linking of fragment peaks and flagged spectra (the m/z tolerance comes from the classification's).</summary>
     public KronikSettings FragmentLinking => new(0, FragmentGapTolerance, FragmentMinScans);
 
     public IReadOnlyList<OxoniumIon> Ions => AllOxoniumIons ? OxoniumIons.All : OxoniumIons.Common;
@@ -47,25 +63,59 @@ public sealed record MsmsFlagSettings
 /// <param name="PeakMz">The m/z of the kept peak each of <paramref name="Ions"/> matched (two ions may match one peak).</param>
 /// <param name="Intensity">The summed intensity of those peaks, each peak counted once.</param>
 /// <param name="TicFraction">That sum over the spectrum's TIC.</param>
-/// <param name="WithinDepth">How many of those peaks are among the most intense peaks.</param>
-/// <param name="Required">How many the spectrum needed there.</param>
-public sealed record GlycoCall(IReadOnlyList<OxoniumIon> Ions, IReadOnlyList<double> PeakMz, double Intensity, double TicFraction, int WithinDepth,
-    int Required, bool IsLikely);
+/// <param name="Counted">How many of those peaks count toward <paramref name="Required"/>: every one in a DIA spectrum, those
+/// among the most intense peaks in a spectrum judged alone.</param>
+/// <param name="Required">How many the spectrum needed.</param>
+/// <param name="JudgedAlone">True when the spectrum's window does not repeat (DDA): GlyCounter's depth and TIC fraction
+/// apply. Otherwise the spectrum is a glycopeptide when enough co-eluting ions are found in it and its neighbors.</param>
+public sealed record GlycoCall(IReadOnlyList<OxoniumIon> Ions, IReadOnlyList<double> PeakMz, double Intensity, double TicFraction, int Counted,
+    int Required, bool JudgedAlone, bool IsLikely)
+{
+    /// <summary>True when the spectrum has the oxonium ions it needs (it may still miss the TIC fraction, or its neighbors).</summary>
+    public bool HasEnoughIons => Counted >= Required;
+}
 
 /// <summary>A peak at a precursor's m/z less H3PO4/z, from the precursor that explains it best.</summary>
 /// <param name="PeakMz">The m/z of the kept peak matched.</param>
+/// <param name="Rank">The peak's rank by intensity in its spectrum (<see cref="MsmsPeaks.MaxRank"/> or lower).</param>
 /// <param name="Source">Where the precursor was seen: "MS1", "MS2" (unfragmented, in the window's own spectrum), or "selected" (DDA).</param>
+/// <param name="JudgedAlone">True when the spectrum's window does not repeat (DDA): flagged by the peak's rank. Otherwise
+/// flagged when the same precursor's loss is found in neighboring spectra of the window too.</param>
 public sealed record PhosphoLossCall(double PrecursorMz, int Charge, double LossMz, double PeakMz, double Intensity, int Rank, double TicFraction,
-    string Source, bool IsFlagged);
+    string Source, bool JudgedAlone, bool IsFlagged);
+
+public enum MsmsRegionKind
+{
+    /// <summary>Oxonium ions found together across neighboring spectra.</summary>
+    Glyco,
+
+    /// <summary>One precursor's loss of H3PO4 found across neighboring spectra.</summary>
+    PhosphoLoss,
+}
+
+/// <summary>
+/// A retention-time region of one isolation window where a glycopeptide's oxonium ions, or a phosphopeptide's
+/// loss of H3PO4, persist: the spectra Kronik linked into one feature.
+/// </summary>
+/// <param name="FirstScan">The region's first flagged spectrum (scan index).</param>
+/// <param name="LastScan">Its last.</param>
+/// <param name="ApexScan">The spectrum with the most oxonium-ion (or loss) signal.</param>
+/// <param name="Spectra">Flagged spectra in the region (missed ones in between not counted).</param>
+/// <param name="PrecursorMz">The losing precursor's m/z (NaN for a glyco region).</param>
+/// <param name="Charge">Its charge (0 for a glyco region).</param>
+/// <param name="ApexIntensity">The signal at the apex: the oxonium ions' summed intensity, or the loss peak's.</param>
+public sealed record MsmsRegion(MsmsRegionKind Kind, int FirstScan, int LastScan, int ApexScan, int Spectra, double PrecursorMz, int Charge,
+    double ApexIntensity);
 
 /// <summary>The run's MS/MS spectra classified by their fragments.</summary>
 public sealed class MsmsFlags
 {
-    internal MsmsFlags(Dictionary<int, GlycoCall> glyco, Dictionary<int, PhosphoLossCall> phospho, int ms2Scans, bool isDda, bool hadPrecursors,
-        MzTolerance? tolerance)
+    internal MsmsFlags(Dictionary<int, GlycoCall> glyco, Dictionary<int, PhosphoLossCall> phospho, IReadOnlyList<MsmsRegion> regions, int ms2Scans,
+        bool isDda, bool hadPrecursors, MzTolerance? tolerance)
     {
         Glyco = glyco;
         PhosphoLoss = phospho;
+        Regions = regions;
         GlycoScans = glyco.Where(p => p.Value.IsLikely).Select(p => p.Key).ToHashSet();
         PhosphoScans = phospho.Where(p => p.Value.IsFlagged).Select(p => p.Key).ToHashSet();
         Ms2Scans = ms2Scans;
@@ -77,14 +127,20 @@ public sealed class MsmsFlags
     /// <summary>Per MS/MS scan with any persistent oxonium ion: what was found.</summary>
     public IReadOnlyDictionary<int, GlycoCall> Glyco { get; }
 
-    /// <summary>Per MS/MS scan with a persistent H3PO4 loss from a precursor in its window: the best one.</summary>
+    /// <summary>Per MS/MS scan with a persistent H3PO4 loss from a precursor in its window: the best one (a flagged one first).</summary>
     public IReadOnlyDictionary<int, PhosphoLossCall> PhosphoLoss { get; }
 
     /// <summary>The scans called likely glycopeptides.</summary>
     public IReadOnlySet<int> GlycoScans { get; }
 
-    /// <summary>The scans whose H3PO4 loss is among their most intense peaks.</summary>
+    /// <summary>The scans flagged for an H3PO4 loss.</summary>
     public IReadOnlySet<int> PhosphoScans { get; }
+
+    /// <summary>
+    /// The retention-time regions of repeating isolation windows (DIA) where oxonium ions or a precursor's loss
+    /// persist, by first scan. Spectra judged alone (DDA) are flagged but form no region.
+    /// </summary>
+    public IReadOnlyList<MsmsRegion> Regions { get; }
 
     public int Ms2Scans { get; }
 
@@ -101,13 +157,23 @@ public sealed class MsmsFlags
     public MzTolerance ToleranceFor(in ScanHeader header) => Tolerance ?? MsmsClassifier.DefaultTolerance(header.Analyzer);
 }
 
+/// <summary>Which of each MS/MS spectrum's kept peaks persist, and how the spectra group into series.</summary>
+/// <param name="Persists">Per scan (null for scans with no kept peaks), per kept peak.</param>
+/// <param name="Series">The MS/MS scans of each isolation window that repeats, in time order.</param>
+/// <param name="Alone">Per scan: true when it is judged alone (DDA, or a window seen once).</param>
+/// <param name="Linked">Per series in <paramref name="Series"/>: Kronik's fragment features and which each kept peak joined.</param>
+internal sealed record FragmentPersistence(bool[]?[] Persists, IReadOnlyList<int[]> Series, IReadOnlyList<KronikResult> Linked, bool[] Alone,
+    bool Dda, int Ms2);
+
 /// <summary>
-/// Calls MS/MS spectra likely glycopeptides, by their oxonium ions as GlyCounter does, and finds the loss of
-/// phosphoric acid from a precursor in their isolation window. A fragment counts only when it persists: the
-/// kept peaks of each isolation window's spectra are linked across time by <see cref="Kronik.Link"/>, as MS1
-/// envelopes are, with <see cref="MsmsFlagSettings.FragmentMinScans"/> and
-/// <see cref="MsmsFlagSettings.FragmentGapTolerance"/> (by default a peak in 2 of 3 spectra in a row). Spectra
-/// whose window does not repeat (DDA) are judged alone.
+/// Calls MS/MS spectra likely glycopeptides, by their oxonium ions, and finds the loss of phosphoric acid from a
+/// precursor in their isolation window, by persistence: the kept peaks of each isolation window's spectra are
+/// linked across time by <see cref="Kronik.Link"/>, as MS1 envelopes are, so a fragment counts only when it
+/// persists (by default in 2 of 3 spectra in a row). In DIA a spectrum is then flagged only when its finding
+/// persists too: enough oxonium ions that co-elute (their fragment features peak together and correlate in shape)
+/// found together, or the same precursor's loss linked by the same code, in neighboring spectra. No intensity
+/// threshold: a DIA spectrum holds 20 to 100 peptides, and a glycopeptide can be 1% of another. Spectra whose window does not repeat (DDA) are judged alone, with GlyCounter's rules
+/// (the ions among the most intense peaks, a fraction of the TIC) and the loss's rank.
 /// </summary>
 public static class MsmsClassifier
 {
@@ -119,8 +185,16 @@ public static class MsmsClassifier
         analyzer == MassAnalyzer.IonTrap ? MzTolerance.Th(0.5) : MzTolerance.Ppm(15);
 
     /// <summary>
+    /// Where the scan pass keeps each MS/MS spectrum's peaks: near every one of the 60 oxonium ions (so choosing
+    /// all of them or the common ones needs no new pass), and where a precursor of a charge in
+    /// <see cref="MsmsFlagSettings.PhosphoCharges"/> would show its loss of H3PO4.
+    /// </summary>
+    public static MsmsPeakTargets PeakTargets(MsmsFlagSettings settings) =>
+        new(OxoniumIons.All.Select(i => i.Mz), settings.PhosphoCharges.Select(z => Mass.PhosphoricAcid / z));
+
+    /// <summary>
     /// GlyCounter's number of oxonium ions needed (GetOxoniumIons.CalculateRequiredIons), from how many are
-    /// looked for and whether Hex (163) was found among the most intense peaks.
+    /// looked for and whether Hex (163) was found.
     /// </summary>
     public static int GlyCounterRequiredIons(int ionsLookedFor, bool hexFound) => ionsLookedFor switch
     {
@@ -131,34 +205,54 @@ public static class MsmsClassifier
         _ => 8,
     };
 
-    /// <param name="peaks">The run's MS/MS top peaks, from the scan pass.</param>
+    /// <param name="peaks">The run's MS/MS peaks, from the scan pass.</param>
     /// <param name="headers">The run's scan headers.</param>
     /// <param name="tolerance">How close a peak must be: the document's MS/MS tolerance; null for each spectrum's
     /// analyzer's default (<see cref="DefaultTolerance"/>).</param>
     /// <param name="peptideLike">The run's persistent isotope envelopes, the precursors whose phosphate loss is looked for; null before the search ends.</param>
-    public static MsmsFlags Classify(MsmsTopPeaks peaks, IReadOnlyList<ScanHeader> headers, MsmsFlagSettings settings, MzTolerance? tolerance,
+    public static MsmsFlags Classify(MsmsPeaks peaks, IReadOnlyList<ScanHeader> headers, MsmsFlagSettings settings, MzTolerance? tolerance,
         PeptideLikeSignal? peptideLike = null, CancellationToken cancellationToken = default)
     {
-        var (persists, dda, ms2) = Persistence(peaks, headers, settings.FragmentLinking, tolerance, cancellationToken);
+        var persistence = Persistence(peaks, headers, settings.FragmentLinking, tolerance, cancellationToken);
         var glyco = new Dictionary<int, GlycoCall>();
-        var phospho = new Dictionary<int, PhosphoLossCall>();
+        var losses = new Dictionary<int, List<PhosphoLossCall>>();
         var lastMs1 = -1;
         for (var s = 0; s < headers.Count; s++)
         {
             if (headers[s].MsLevel == 1)
                 lastMs1 = s;
-            if (persists[s] is not { } kept)
+            if (persistence.Persists[s] is not { } kept)
                 continue;
             if ((s & 1023) == 0)
                 cancellationToken.ThrowIfCancellationRequested();
             var within = tolerance ?? DefaultTolerance(headers[s].Analyzer);
-            if (Glyco(peaks, headers[s], settings, within, kept) is { } g)
+            var alone = persistence.Alone[s];
+            if (Glyco(peaks, headers[s], settings, within, kept, alone) is { } g)
                 glyco[s] = g;
-            if (PhosphoLoss(peaks, headers[s], settings, within, peptideLike, lastMs1, kept) is { } p)
-                phospho[s] = p;
+            if (PhosphoLosses(peaks, headers[s], settings, within, peptideLike, lastMs1, kept, alone) is { Count: > 0 } found)
+                losses[s] = found;
         }
-        return new MsmsFlags(glyco, phospho, ms2, dda, peptideLike is not null, tolerance);
+
+        // Co-persistence: in each repeating window, a spectrum is flagged when its finding is linked to its neighbors',
+        // and each linked feature is a retention-time region.
+        var regions = new List<MsmsRegion>();
+        for (var i = 0; i < persistence.Series.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var scans = persistence.Series[i];
+            regions.AddRange(CoElutingGlyco(peaks, scans, headers[scans[0]], persistence.Linked[i], glyco, settings, tolerance ?? DefaultTolerance(headers[scans[0]].Analyzer)));
+            regions.AddRange(CoPersistentLosses(scans, losses, headers, tolerance, settings.FragmentLinking));
+        }
+        regions.Sort((a, b) => a.FirstScan != b.FirstScan ? a.FirstScan.CompareTo(b.FirstScan) : a.Kind.CompareTo(b.Kind));
+        var phospho = new Dictionary<int, PhosphoLossCall>();
+        foreach (var (s, found) in losses)
+            phospho[s] = found.OrderByDescending(c => c.IsFlagged).ThenByDescending(c => c.Intensity).First();
+        return new MsmsFlags(glyco, phospho, regions, persistence.Ms2, persistence.Dda, peptideLike is not null, tolerance);
     }
+
+    /// <summary>A Kronik feature over a window's spectra (<paramref name="scans"/>) as a region of scan indices.</summary>
+    private static MsmsRegion Region(MsmsRegionKind kind, PersistentFeature f, int[] scans, double precursorMz, int charge) =>
+        new(kind, scans[f.FirstScan], scans[f.LastScan], scans[f.BestScan], f.ScanCount, precursorMz, charge, f.BestIntensity);
 
     /// <summary>
     /// For each MS/MS scan (null for others), which of its kept peaks persist: Kronik links the peaks of each
@@ -166,7 +260,7 @@ public static class MsmsClassifier
     /// analyzer) within the m/z tolerance's half-width. Every peak of a spectrum whose window does not repeat, and
     /// of every spectrum of a DDA run (more windows than a DIA method has), persists: it is judged alone.
     /// </summary>
-    internal static (bool[]?[] Persists, bool Dda, int Ms2) Persistence(MsmsTopPeaks peaks, IReadOnlyList<ScanHeader> headers,
+    internal static FragmentPersistence Persistence(MsmsPeaks peaks, IReadOnlyList<ScanHeader> headers,
         KronikSettings linking, MzTolerance? tolerance, CancellationToken cancellationToken = default)
     {
         var series = new Dictionary<(long, long, MassAnalyzer), List<int>>();
@@ -185,6 +279,9 @@ public static class MsmsClassifier
             scans.Add(s);
         }
         var persists = new bool[]?[headers.Count];
+        var alone = new bool[headers.Count];
+        var repeating = new List<int[]>();
+        var linkedSeries = new List<KronikResult>();
         var dda = series.Count > PeptideLikeObserver.MaxDiaWindows;
         foreach (var scans in series.Values)
         {
@@ -196,9 +293,11 @@ public static class MsmsClassifier
                     var all = new bool[peaks.Mz(s).Length];
                     Array.Fill(all, true);
                     persists[s] = all;
+                    alone[s] = true;
                 }
                 continue;
             }
+            repeating.Add(scans.ToArray());
             var within = tolerance ?? DefaultTolerance(headers[scans[0]].Analyzer);
             double HalfWidth(double mz) => within.WidthAt(mz) / 2;
             var keys = new IReadOnlyList<EnvelopeKey>[scans.Count];
@@ -212,14 +311,15 @@ public static class MsmsClassifier
                 keys[k] = row;
             }
             var linked = Kronik.Link(keys, linking, tolerance: HalfWidth);
+            linkedSeries.Add(linked);
             for (var k = 0; k < scans.Count; k++)
                 persists[scans[k]] = Array.ConvertAll(linked.FeatureOf[k], f => f >= 0);
         }
-        return (persists, dda, ms2);
+        return new FragmentPersistence(persists, repeating, linkedSeries, alone, dda, ms2);
     }
 
     /// <summary>The most intense persistent kept peak from <paramref name="low"/> to <paramref name="high"/> m/z (inclusive), or -1.</summary>
-    internal static int FindPersistent(MsmsTopPeaks peaks, int scan, bool[] persists, double low, double high)
+    internal static int FindPersistent(MsmsPeaks peaks, int scan, bool[] persists, double low, double high)
     {
         var mz = peaks.Mz(scan);
         var intensity = peaks.Intensity(scan);
@@ -232,12 +332,17 @@ public static class MsmsClassifier
         return best;
     }
 
-    private static GlycoCall? Glyco(MsmsTopPeaks peaks, in ScanHeader h, MsmsFlagSettings settings, MzTolerance tolerance, bool[] persists)
+    /// <summary>
+    /// The oxonium ions of one spectrum. Judged alone, GlyCounter's call: enough ions among the most intense peaks,
+    /// making up enough of the TIC. In a repeating window, every persistent ion counts and the call waits for
+    /// <see cref="CoElutingGlyco"/>.
+    /// </summary>
+    private static GlycoCall? Glyco(MsmsPeaks peaks, in ScanHeader h, MsmsFlagSettings settings, MzTolerance tolerance, bool[] persists, bool alone)
     {
         var s = h.Index;
         var electron = peaks.ElectronDissociation(s);
         // GlyCounter's ETD defaults: twice the depth, half the ions, a twentieth of the TIC.
-        var depth = electron ? 2 * settings.OxoniumPeakDepth : settings.OxoniumPeakDepth;
+        var depth = !alone ? MsmsPeaks.MaxRank : electron ? 2 * settings.OxoniumPeakDepth : settings.OxoniumPeakDepth;
         var mz = peaks.Mz(s);
         var intensity = peaks.Intensity(s);
         var rank = peaks.Rank(s);
@@ -247,8 +352,13 @@ public static class MsmsClassifier
         double total = 0;
         int within = 0;
         var hex = false;
+        var lookedFor = 0;
         foreach (var ion in settings.Ions)
         {
+            // An ion outside the scan's range can never be found, so it is not looked for (nor counted in GlyCounter's number).
+            if (!h.ScanRangeContains(ion.Mz))
+                continue;
+            lookedFor++;
             var (low, high) = tolerance.WindowAt(ion.Mz);
             var p = FindPersistent(peaks, s, persists, low, high);
             if (p < 0)
@@ -269,22 +379,197 @@ public static class MsmsClassifier
             return null;
         var required = settings.MinOxoniumIons > 0
             ? settings.MinOxoniumIons
-            : GlyCounterRequiredIons(settings.Ions.Count, hex) / (electron ? 2 : 1);
+            : GlyCounterRequiredIons(lookedFor, hex) / (electron ? 2 : 1);
         var fraction = h.TotalIonCurrent > 0 ? total / h.TotalIonCurrent : 0;
         var threshold = electron ? 0.05 : settings.MinOxoniumFraction;
         // GlyCounter: oligomannose gives less oxonium signal, so Hex lowers the bar by 5% of the TIC.
-        var likely = within >= required && fraction + (hex ? 0.05 : 0) >= threshold;
-        return new GlycoCall(found, foundMz, total, fraction, within, required, likely);
+        var likely = alone && within >= required && fraction + (hex ? 0.05 : 0) >= threshold;
+        return new GlycoCall(found, foundMz, total, fraction, within, required, alone, likely);
     }
 
+    /// <summary>
+    /// A repeating window's glycopeptides: its oxonium ions clustered by co-elution. Each ion's fragment features
+    /// (Kronik's, from <see cref="Persistence"/>) are taken strongest first as seeds; a feature of another ion
+    /// joins a seed's cluster when its most intense spectrum is within <see cref="MsmsFlagSettings.CoElutionApexTolerance"/>
+    /// of the seed's and its profile correlates with the seed's by at least <see cref="MsmsFlagSettings.MinCoElution"/>.
+    /// A cluster with enough ions (each feature, one peak, standing for one ion: <see cref="DistinctIons"/>; GlyCounter's number, Hex found among them
+    /// lowering it) is a glycopeptide: the spectra where enough of its ions are present together, in at least
+    /// <see cref="KronikSettings.MinScans"/> of them, are likely glycopeptides, and they make its region. Ions that
+    /// persist on their own but peak at other times, as other peptides' fragments that happen to match do, are not
+    /// a cluster.
+    /// </summary>
+    private static IEnumerable<MsmsRegion> CoElutingGlyco(MsmsPeaks peaks, int[] scans, ScanHeader first, KronikResult linked,
+        Dictionary<int, GlycoCall> glyco, MsmsFlagSettings settings, MzTolerance tolerance)
+    {
+        // The fragment features that are oxonium ions, with the ions each matches: those inside the window's scan range.
+        var ions = settings.Ions.Where(i => first.ScanRangeContains(i.Mz)).ToArray();
+        var candidates = new List<(int Feature, List<int> Ions, bool Hex)>();
+        for (var fi = 0; fi < linked.Features.Count; fi++)
+        {
+            var mz = linked.Features[fi].MonoMass;
+            List<int>? matched = null;
+            for (var j = 0; j < ions.Length; j++)
+            {
+                var (low, high) = tolerance.WindowAt(ions[j].Mz);
+                if (mz >= low && mz <= high)
+                    (matched ??= new List<int>()).Add(j);
+            }
+            if (matched is not null)
+                candidates.Add((fi, matched, matched.Any(j => ions[j].Mz == OxoniumIons.Hex)));
+        }
+        if (candidates.Count == 0)
+            yield break;
+
+        // Their profiles over the window's spectra.
+        var profile = new Dictionary<int, float[]>();
+        foreach (var c in candidates)
+            profile[c.Feature] = new float[scans.Length];
+        for (var k = 0; k < scans.Length; k++)
+        {
+            var of = linked.FeatureOf[k];
+            var intensity = peaks.Intensity(scans[k]);
+            for (var p = 0; p < of.Length; p++)
+            {
+                if (of[p] >= 0 && profile.TryGetValue(of[p], out var trace))
+                    trace[k] = intensity[p];
+            }
+        }
+
+        var electron = peaks.ElectronDissociation(scans[0]);
+        var order = candidates.OrderByDescending(c => linked.Features[c.Feature].BestIntensity).ThenBy(c => c.Feature).ToList();
+        var used = new HashSet<int>();
+        foreach (var seed in order)
+        {
+            if (used.Contains(seed.Feature))
+                continue;
+            var sf = linked.Features[seed.Feature];
+            var members = new List<int> { seed.Feature };
+            var memberIons = new List<List<int>> { seed.Ions };
+            var hex = seed.Hex;
+            foreach (var other in order)
+            {
+                if (other.Feature == seed.Feature || used.Contains(other.Feature))
+                    continue;
+                var of = linked.Features[other.Feature];
+                if (Math.Abs(of.BestScan - sf.BestScan) > settings.CoElutionApexTolerance
+                    || Correlation(profile[seed.Feature], profile[other.Feature], Math.Min(sf.FirstScan, of.FirstScan),
+                        Math.Max(sf.LastScan, of.LastScan)) < settings.MinCoElution)
+                    continue;
+                members.Add(other.Feature);
+                memberIons.Add(other.Ions);
+                hex |= other.Hex;
+            }
+            var required = settings.MinOxoniumIons > 0
+                ? settings.MinOxoniumIons
+                : GlyCounterRequiredIons(ions.Length, hex) / (electron ? 2 : 1);
+            if (DistinctIons(memberIons) < required)
+                continue;
+
+            // The spectra with enough of the cluster's ions together.
+            var flagged = new List<int>();
+            var apex = -1;
+            double apexIntensity = 0;
+            for (var k = 0; k < scans.Length; k++)
+            {
+                var present = new List<List<int>>();
+                double sum = 0;
+                for (var m = 0; m < members.Count; m++)
+                {
+                    if (profile[members[m]][k] > 0)
+                    {
+                        present.Add(memberIons[m]);
+                        sum += profile[members[m]][k];
+                    }
+                }
+                if (DistinctIons(present) < required)
+                    continue;
+                flagged.Add(k);
+                if (sum > apexIntensity)
+                    (apex, apexIntensity) = (k, sum);
+            }
+            if (flagged.Count < settings.FragmentMinScans)
+                continue;
+            used.UnionWith(members);
+            foreach (var k in flagged)
+            {
+                if (glyco.TryGetValue(scans[k], out var call))
+                    glyco[scans[k]] = call with { IsLikely = true };
+            }
+            yield return new MsmsRegion(MsmsRegionKind.Glyco, scans[flagged[0]], scans[flagged[^1]], scans[apex], flagged.Count, double.NaN, 0,
+                apexIntensity);
+        }
+    }
+
+    /// <summary>
+    /// How many ions the peaks stand for, each peak for one of the ions it matches and each ion counted once (the
+    /// largest matching): two peaks near HexNAc are one ion, and a peak two ions match (819.2877 and 819.2908) is one
+    /// unless another peak stands for the other.
+    /// </summary>
+    /// <param name="ionsOfPeak">Per peak, the indices of the ions it matches.</param>
+    internal static int DistinctIons(IReadOnlyList<List<int>> ionsOfPeak)
+    {
+        var peakOfIon = new Dictionary<int, int>();
+        var count = 0;
+        for (var p = 0; p < ionsOfPeak.Count; p++)
+        {
+            if (Assign(p, new HashSet<int>()))
+                count++;
+        }
+        return count;
+
+        // Kuhn's augmenting path: give peak p an ion, moving earlier peaks to their other ions when needed.
+        bool Assign(int p, HashSet<int> seen)
+        {
+            foreach (var ion in ionsOfPeak[p])
+            {
+                if (!seen.Add(ion))
+                    continue;
+                if (!peakOfIon.TryGetValue(ion, out var holder) || Assign(holder, seen))
+                {
+                    peakOfIon[ion] = p;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Pearson correlation of two profiles from position <paramref name="first"/> to <paramref name="last"/>: 1 when
+    /// both are flat (the same shape), 0 when only one is.
+    /// </summary>
+    internal static double Correlation(float[] a, float[] b, int first, int last)
+    {
+        var n = last - first + 1;
+        double sa = 0, sb = 0;
+        for (var k = first; k <= last; k++)
+        {
+            sa += a[k];
+            sb += b[k];
+        }
+        double ma = sa / n, mb = sb / n, cov = 0, va = 0, vb = 0;
+        for (var k = first; k <= last; k++)
+        {
+            double da = a[k] - ma, db = b[k] - mb;
+            cov += da * db;
+            va += da * da;
+            vb += db * db;
+        }
+        if (va == 0 || vb == 0)
+            return va == vb ? 1 : 0;
+        return cov / Math.Sqrt(va * vb);
+    }
     /// <param name="lastMs1">The last MS1 scan before this one (-1 for none): its precursors are looked for only when
     /// it was searched, never those of an older MS1 scan.</param>
-    private static PhosphoLossCall? PhosphoLoss(MsmsTopPeaks peaks, in ScanHeader h, MsmsFlagSettings settings, MzTolerance tolerance,
-        PeptideLikeSignal? peptideLike, int lastMs1, bool[] persists)
+    /// <returns>Each precursor's loss found persisting in this spectrum, one per loss peak and charge; judged alone,
+    /// flagged by rank, otherwise unflagged until <see cref="CoPersistentLosses"/>.</returns>
+    private static List<PhosphoLossCall> PhosphoLosses(MsmsPeaks peaks, in ScanHeader h, MsmsFlagSettings settings, MzTolerance tolerance,
+        PeptideLikeSignal? peptideLike, int lastMs1, bool[] persists, bool alone)
     {
         var s = h.Index;
-        PhosphoLossCall? best = null;
         var header = h;
+        var found = new List<PhosphoLossCall>();
+        var seen = new HashSet<(int Peak, int Charge)>();
 
         void Try(double precursorMz, int charge, string source)
         {
@@ -293,14 +578,13 @@ public static class MsmsClassifier
             var lossMz = precursorMz - Mass.PhosphoricAcid / charge;
             var (low, high) = tolerance.WindowAt(lossMz);
             var p = FindPersistent(peaks, s, persists, low, high);
-            if (p < 0)
+            if (p < 0 || !seen.Add((p, charge)))
                 return;
             var peak = peaks.Intensity(s)[p];
             var rank = peaks.Rank(s)[p];
-            if (best is not null && peak <= best.Intensity)
-                return;
             var fraction = header.TotalIonCurrent > 0 ? peak / header.TotalIonCurrent : 0;
-            best = new PhosphoLossCall(precursorMz, charge, lossMz, peaks.Mz(s)[p], peak, rank, fraction, source, rank <= settings.PhosphoLossMaxRank);
+            found.Add(new PhosphoLossCall(precursorMz, charge, lossMz, peaks.Mz(s)[p], peak, rank, fraction, source, alone,
+                alone && rank <= settings.PhosphoLossMaxRank));
         }
 
         void FromEnvelopes(int scan, string source)
@@ -327,6 +611,37 @@ public static class MsmsClassifier
                 FromEnvelopes(lastMs1, "MS1");
             FromEnvelopes(s, "MS2");
         }
-        return best;
+        return found;
+    }
+
+    /// <summary>
+    /// A repeating window's losses, linked across time by Kronik by their precursor's m/z and charge: a loss
+    /// found for the same precursor in at least <see cref="KronikSettings.MinScans"/> spectra in a row (gaps
+    /// allowed) is flagged in each of them.
+    /// </summary>
+    /// <returns>The regions: one per linked feature, at its seed's precursor m/z and charge.</returns>
+    private static IEnumerable<MsmsRegion> CoPersistentLosses(int[] scans, Dictionary<int, List<PhosphoLossCall>> losses, IReadOnlyList<ScanHeader> headers,
+        MzTolerance? tolerance, KronikSettings linking)
+    {
+        var within = tolerance ?? DefaultTolerance(headers[scans[0]].Analyzer);
+        var keys = new IReadOnlyList<EnvelopeKey>[scans.Length];
+        for (var k = 0; k < scans.Length; k++)
+        {
+            keys[k] = losses.TryGetValue(scans[k], out var found)
+                ? found.Select(c => new EnvelopeKey(c.PrecursorMz, c.Charge, (float)c.Intensity)).ToArray()
+                : Array.Empty<EnvelopeKey>();
+        }
+        var linked = Kronik.Link(keys, linking, tolerance: mz => within.WidthAt(mz) / 2);
+        for (var k = 0; k < scans.Length; k++)
+        {
+            if (!losses.TryGetValue(scans[k], out var found))
+                continue;
+            for (var c = 0; c < found.Count; c++)
+            {
+                if (linked.FeatureOf[k][c] >= 0)
+                    found[c] = found[c] with { IsFlagged = true };
+            }
+        }
+        return linked.Features.Select(f => Region(MsmsRegionKind.PhosphoLoss, f, scans, f.MonoMass, f.Charge));
     }
 }
