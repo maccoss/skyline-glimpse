@@ -33,7 +33,7 @@ runs:
       working-directory: ${{ runner.temp }}
       env:
         # Bump deliberately, in this one place, to the pwiz master commit Glimpse was tested against locally.
-        PWIZ_COMMIT: 4e2bce16a7fe0cf22207535e92b6ca8574fe7034
+        PWIZ_COMMIT: f05ed0ebb3b6dfc1932d1426ce2bcdd0cce0d763
       run: |
         set -euo pipefail
         if [ -d pwiz/pwiz ]; then
