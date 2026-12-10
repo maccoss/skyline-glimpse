@@ -204,8 +204,23 @@ public partial class MainWindow
 
     private bool ShowsFlagTraces => _run?.MsmsFlags is not null && (GlycoCheck.IsChecked == true || PhosphoCheck.IsChecked == true);
 
-    /// <summary>A flagged spectrum's oxonium ions and H3PO4-loss peak: peak index, label and color.</summary>
-    private List<(int Peak, string Label, Color Color)> MsmsMarks(SpectrumData s)
+    /// <summary>
+    /// The glycan Y ions of a spectrum, while Glyco is checked: those of the document peptides annotated in it, else
+    /// the ladder found in the spectrum itself (<see cref="GlycanYIons.Annotate"/>). For a likely glycopeptide, or
+    /// any spectrum with oxonium ions that is judged alone (DDA: one precursor); a DIA spectrum that only has a
+    /// persistent peak near an oxonium ion, as most have, is left alone. Positive ions only, as the oxonium ions are.
+    /// </summary>
+    private IReadOnlyList<GlycanYLadder> GlycanYLadders(SpectrumData s)
+    {
+        if (GlycoCheck.IsChecked != true || _run?.MsmsFlags is not { } flags || s.Header.MsLevel < 2 || s.Header.Polarity == Polarity.Negative
+            || !flags.Glyco.TryGetValue(s.Header.Index, out var call) || !(call.IsLikely || call.JudgedAlone))
+            return Array.Empty<GlycanYLadder>();
+        var peptides = _annotation?.Precursors.Select(a => (a.Precursor.ModifiedSequence, a.Precursor.Charge)) ?? Array.Empty<(string, int)>();
+        return GlycanYIons.Annotate(s.Mz, s.Intensity, flags.ToleranceFor(s.Header), peptides, s.Details.SelectedIonMz, s.Details.SelectedIonCharge);
+    }
+
+    /// <summary>A flagged spectrum's oxonium ions, glycan Y ions and H3PO4-loss peak: peak index, label and color.</summary>
+    private List<(int Peak, string Label, Color Color)> MsmsMarks(SpectrumData s, IReadOnlyList<GlycanYLadder> glycanY)
     {
         var marks = new List<(int, string, Color)>();
         if (_run?.MsmsFlags is not { } flags || s.Header.MsLevel < 2)
@@ -220,6 +235,11 @@ public partial class MainWindow
                     marks.Add((p, glyco.Ions[i].Name, GlycoColor));
             }
         }
+        foreach (var ladder in glycanY)
+        {
+            foreach (var match in ladder.Matches)
+                marks.Add((match.Peak, match.Label, GlycoColor));
+        }
         if (flags.PhosphoLoss.TryGetValue(s.Header.Index, out var loss) && PeakAt(loss.PeakMz) is var lossPeak and >= 0)
             marks.Add((lossPeak, $"-H3PO4 {loss.Charge}+", PhosphoColor));
         return marks;
@@ -229,7 +249,7 @@ public partial class MainWindow
     private const double MatchedPeakSlack = 0.001;
 
     /// <summary>The spectrum title's account of why it was flagged, or "".</summary>
-    private string MsmsTitle(int scan)
+    private string MsmsTitle(int scan, IReadOnlyList<GlycanYLadder> glycanY)
     {
         if (_run?.MsmsFlags is not { } flags)
             return "";
@@ -238,6 +258,8 @@ public partial class MainWindow
             text += $"  {(g.IsLikely ? "likely glycopeptide: " : "")}{g.Ions.Count} persistent oxonium ion{(g.Ions.Count == 1 ? "" : "s")} "
                 + (g.JudgedAlone ? $"({g.Counted} of {g.Required} needed in the top peaks), {g.TicFraction:P0} of TIC"
                     : $"({g.Required} needed){(g.HasEnoughIons && !g.IsLikely ? ", not co-eluting in the neighboring spectra" : "")}, {g.TicFraction:P1} of TIC");
+        foreach (var ladder in glycanY)
+            text += $"  {ladder.IonsMatched} glycan Y ions of " + (ladder.Peptide ?? $"a peptide of mass {ladder.PeptideMass:0.0000} (found from the spectrum)");
         if (flags.PhosphoLoss.TryGetValue(scan, out var p))
             text += $"  -H3PO4 from {p.PrecursorMz:0.000} {p.Charge}+ ({p.Source}), rank {p.Rank}{(p.Rank >= MsmsPeaks.MaxRank ? " or lower" : "")}"
                 + (p.IsFlagged ? "" : p.JudgedAlone ? " (not flagged)" : " (not in the neighboring spectra)");

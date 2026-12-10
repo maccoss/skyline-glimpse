@@ -608,6 +608,56 @@ before a loss that starts in the same one. The chromatogram shades each region f
 retention time to its last (`MainWindow.Msms.cs:180-191`), when the scan filter accepts its apex, and draws the
 flagged spectra over it. A DDA run has no regions: its spectra are judged alone.
 
+### 8.7 Glycan Y ions
+
+While **Glyco** is checked, a likely glycopeptide's spectrum also labels its glycan Y ions, as does any DDA
+spectrum with a persistent oxonium ion (it holds one precursor; a DIA spectrum that only has a persistent peak near
+an oxonium ion, as most have, is left alone). Positive-mode spectra only. The Y ions are the intact peptide with none or the first few sugars of its glycan still on it
+(`src/Glimpse.Features/Msms/GlycanYIons.cs`; `MainWindow.Msms.cs`, `GlycanYLadders`). The ions, their charges and
+the fewest that must match are Orion's (`Orion.Search/GlycanYIons.cs` and `Scoring.MatchGlycanYIons`, MacCoss
+Lab), which scores them as a third fragment series. Their masses depend on the peptide alone, not on the rest of
+the glycan:
+
+| Ion (label) | Added to the peptide | For |
+|---|---|---|
+| `pep` | 0 | N- and O-linked |
+| `pep+HexNAc` | 203.079373 | N- and O-linked |
+| `pep+HexNAc-dHex` (core fucose) | 349.137282 | N-linked |
+| `pep+HexNAc-Hex` | 365.132196 | O-linked |
+| `pep+HexNAc2` | 406.158746 | N-linked |
+| `pep+HexNAc2-dHex` | 552.216655 | N-linked |
+| `pep+HexNAc2-Hex` | 568.211569 | N-linked |
+| `pep+HexNAc2-Hex2` | 730.264392 | N-linked |
+| `pep+HexNAc2-Hex3` | 892.317215 | N-linked |
+
+An ion's m/z is (peptide + sugars) / *z* + a proton, for *z* = 1 to 3; its peak is the most intense within the
+tolerance the spectrum was classified with (Section 8.2). The whole spectrum is searched, not the kept peaks.
+Labels are the ion and its charge (`pep+HexNAc2 2+`), in the oxonium ions' color, on peaks no document peptide
+already colors; the spectrum's title gives the count and the peptide.
+
+**With a document peptide** (`Annotate`). Each document precursor annotated in the spectrum whose sequence has the
+N-x-S/T sequon (x not proline; N-linked ions) or a serine or threonine (O-linked ions) is matched to its
+precursor's charge (3 at most), each ion counted once whatever its charges. Orion needs 2 ions (`MinMatched`: one
+is as likely by chance) and adds them to a score; Glimpse labels them, among the 20 to 100 document peptides of a
+DIA spectrum, so it asks more: 2 ions **that carry a sugar**, one of them `pep+HexNAc`. The peptide alone does not
+count: at its precursor's charge it is the precursor left unfragmented, which any peptide shows. The peptide's mass leaves out its glycan when the
+document writes one as a modification: any modification of at least a HexNAc on an N, S or T (`PeptideMass`).
+
+**Without one** (`Find`; Glimpse's own, as Orion always has a peptide). When no document peptide has a ladder,
+the peptide's mass is found from the spectrum: each of the 200 most intense peaks, at each charge, is tried as
+`pep+HexNAc`, the Y ion a glycopeptide shows most. A peak with another at least a fifth as intense 1.00335 / *z*
+below it is that one's isotope and is not tried. The mass with the most ions **at that one charge** wins (then the
+most signal), and needs 4 of the 9 (`MinMatchedWithoutPeptide`): with 600 masses tried, 2 or 3 match by chance in
+most spectra. Two more limits:
+
+- A peptide lighter than 500 Da is not looked for: the glycan's own fragments (HexNAc 204.09, HexNAc2 407.17,
+  HexNAc2-Hex 569.22...) make the same ladder on a "peptide" of mass 0.
+- A selected precursor (DDA) holds the peptide under its own mass less a HexNAc, and the ions to its charge.
+
+It is not tried when the tolerance is wider than 0.1 m/z at 1000 (an ion trap's ± 0.5): at unit resolution a
+ladder cannot be told from chance. The title then reads "a peptide of mass ... (found from the spectrum)": a
+mass to look up, not an identification.
+
 ---
 
 ## 9. Complexity, threading and determinism
@@ -668,7 +718,7 @@ count:
    McDermott LE, Dräger LS, Riley NM (2025). Extracting informative glycan-specific ions from glycopeptide MS/MS
    spectra with GlyCounter. *Molecular & Cellular Proteomics* 24(12):101085. Software: Riley Research Group,
    University of Washington, https://github.com/riley-research/GlyCounter (MIT License). (Oxonium-ion list and
-   glycopeptide rules.)
+   glycopeptide rules.) The glycan Y ions are Orion's (MacCoss Lab): `Orion.Search/GlycanYIons.cs`.
 
 5. Skyline's Hardklor configuration: `pwiz_tools/Skyline/Model/DdaSearch/HardklorSearchEngine.cs` and Skyline's
    Hardklor fork, `pwiz_tools/Skyline/Executables/Hardklor` (ProteoWizard). BullseyeSharp's Kronik:
