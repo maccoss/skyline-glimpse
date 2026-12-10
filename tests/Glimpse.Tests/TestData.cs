@@ -22,7 +22,7 @@ internal static class TestData
     public const string PanoramaData = "PanoramaData";
 
     /// <summary>The pwiz commit the GitHub downloads come from: the one CI pins in .github/actions/checkout-pwiz.</summary>
-    private const string PwizCommit = "a14be5f72c66372e60222fd08087121373d94061";
+    private const string PwizCommit = "4e2bce16a7fe0cf22207535e92b6ca8574fe7034";
 
     /// <summary>The last pwiz master commit with example_data/small.RAW, which left the repository with the C++ tree (pwiz #4658).</summary>
     private const string SmallRawCommit = "a9ed4ce96066fccc0ffbcb2ce3e97c3d5eac65dc";
