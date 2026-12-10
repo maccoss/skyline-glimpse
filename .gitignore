@@ -20,3 +20,6 @@ coverage/
 build/mutation/
 build/*.log
 StrykerOutput/
+
+## A pwiz checkout kept somewhere other than the sibling path (see Pwiz.props)
+Pwiz.local.props

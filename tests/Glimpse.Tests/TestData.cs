@@ -21,8 +21,11 @@ internal static class TestData
     /// </summary>
     public const string PanoramaData = "PanoramaData";
 
-    /// <summary>The pwiz commit the GitHub downloads come from: the one CI pins in .github/actions/checkout-pwiz-sharp.</summary>
-    private const string PwizCommit = "52acb7fd79baa0bd046899f48ca422ca9ab6e87d";
+    /// <summary>The pwiz commit the GitHub downloads come from: the one CI pins in .github/actions/checkout-pwiz.</summary>
+    private const string PwizCommit = "a14be5f72c66372e60222fd08087121373d94061";
+
+    /// <summary>The last pwiz master commit with example_data/small.RAW, which left the repository with the C++ tree (pwiz #4658).</summary>
+    private const string SmallRawCommit = "a9ed4ce96066fccc0ffbcb2ce3e97c3d5eac65dc";
 
     private const string PanoramaFiles = "https://panoramaweb.org/_webdav/MacCoss/DIA-Search-Test-Data/@files/";
 
@@ -36,9 +39,9 @@ internal static class TestData
     public static string BsaEtdRaw => PwizFile("pwiz/data/vendor_readers/Thermo/Reader_Thermo_Test.data/BSA-FT-ETD.raw",
         348_555, "D63A86285709D16115B7CC13453652B72589D6D428ADC912DF9B0BA6063190B3");
 
-    /// <summary>pwiz example_data/small.RAW.</summary>
+    /// <summary>pwiz example_data/small.RAW (no longer on master: downloaded from <see cref="SmallRawCommit"/>).</summary>
     public static string SmallRaw => PwizFile("example_data/small.RAW",
-        1_504_354, "071F845DEC57B5FE3A6023326ACBA6B179D03EAE4A8E86DBA416B8B50EC42E63");
+        1_504_354, "071F845DEC57B5FE3A6023326ACBA6B179D03EAE4A8E86DBA416B8B50EC42E63", SmallRawCommit);
 
     /// <summary>pwiz example_data/small.pwiz.1.1.mzML: small.RAW converted by msconvert.</summary>
     public static string SmallMzml => PwizFile("example_data/small.pwiz.1.1.mzML",
@@ -72,13 +75,13 @@ internal static class TestData
         typeof(TestData).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == key)?.Value ?? "";
 
-    private static string PwizFile(string repoPath, long size, string sha256)
+    private static string PwizFile(string repoPath, long size, string sha256, string commit = PwizCommit)
     {
         var local = Path.Combine(Metadata("PwizRepoDir"), repoPath);
         if (File.Exists(local))
             return local;
         var cached = Path.Combine(CacheDir, "pwiz", repoPath);
-        var url = $"https://raw.githubusercontent.com/ProteoWizard/pwiz/{PwizCommit}/{repoPath}";
+        var url = $"https://raw.githubusercontent.com/ProteoWizard/pwiz/{commit}/{repoPath}";
         return Fetch(cached, url, size, sha256, netrc: false)
             ?? throw new InvalidOperationException($"Could not download {url} (see the curl message in the test output).");
     }

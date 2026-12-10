@@ -1,0 +1,67 @@
+name: Check out pwiz
+description: >
+  Sparse-checkout ProteoWizard's .NET reader sources at a pinned commit and export PWIZ_DIR. One copy,
+  shared by CI and release, because the commit below is a PIN: two copies drift, and a tagged release
+  would then contain something other than what CI tested.
+
+outputs:
+  directory:
+    description: Absolute path to the pwiz checkout (its root), in a form MSBuild can resolve.
+    value: ${{ steps.checkout.outputs.directory }}
+
+runs:
+  using: composite
+  steps:
+    # pwiz's .NET readers have no package feed, so this is a source checkout pinned to a commit rather
+    # than a PackageReference. Sparse and blob-filtered: only the projects Glimpse.Pwiz references
+    # (MsData and the Thermo reader, with Util, Common, IdentData and Analysis behind them; Analysis
+    # references the Waters reader when the vendor licenses are accepted) and what their builds reach
+    # for: the root Directory.Build.props/targets, which import from pwiz_tools/Shared/Lib and build;
+    # 7za.exe (libraries); and the license-gated vendor archives (vendor-archives).
+    #
+    # The pwiz test data under pwiz/data/vendor_readers comes with those folders; the tests use the few
+    # files they read from this checkout, and download the rest from GitHub
+    # (tests/Glimpse.Tests/TestData.cs keeps a copy of the pin below; bump both together).
+    #
+    # Pwiz.props reads PWIZ_DIR, so later steps need no -p:PwizDir. The workflows set the
+    # IAgreeToVendorLicenses environment variable, so the Thermo reader is the real one.
+    #
+    # TEMPORARY: once Skyline ships on .NET 10 with these readers, Glimpse loads them from the Skyline
+    # installation (GlimpseReaders=Skyline in Pwiz.props) and this action goes away.
+    - id: checkout
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        # Bump deliberately, in this one place, to the pwiz master commit Glimpse was tested against locally.
+        PWIZ_COMMIT: a14be5f72c66372e60222fd08087121373d94061
+      run: |
+        set -euo pipefail
+        if [ -d pwiz/pwiz ]; then
+          echo "pwiz already checked out for this job."
+        else
+          mkdir -p pwiz && cd pwiz
+          git init -q .
+          # pwiz has paths past MAX_PATH; without this they are reported "Filename too long" and left out.
+          git config core.longpaths true
+          git remote add origin https://github.com/ProteoWizard/pwiz.git
+          SPARSE="pwiz/utility pwiz/data/common pwiz/data/msdata pwiz/data/identdata pwiz/analysis"
+          SPARSE="$SPARSE pwiz/data/vendor_readers/Thermo pwiz/data/vendor_readers/Waters"
+          SPARSE="$SPARSE pwiz_tools/Shared/Lib build libraries vendor-archives"
+          git sparse-checkout set --cone $SPARSE
+          # Fetching the SHA itself, rather than a branch tip, is what makes this a pin.
+          git fetch -q --filter=blob:none --depth 1 origin "$PWIZ_COMMIT"
+          git checkout -q FETCH_HEAD
+          cd ..
+        fi
+
+        # MSBuild must resolve this path, and the consuming step may be pwsh. On Windows, Git Bash's pwd
+        # prints "/d/a/_temp/pwiz", which MSBuild cannot resolve; pwd -W prints the Windows form.
+        cd pwiz
+        if [ "${RUNNER_OS:-}" = "Windows" ]; then
+          dir="$(pwd -W)"
+        else
+          dir="$(pwd)"
+        fi
+        echo "PWIZ_DIR=$dir" >> "$GITHUB_ENV"
+        echo "directory=$dir" >> "$GITHUB_OUTPUT"
+        du -sh .

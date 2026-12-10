@@ -2,22 +2,22 @@
 
   <!--
     The reader seam. This is the ONLY project that may reference pwiz types; everything else sees
-    Glimpse.Core.Data.IMsDataSource. Today it project-references the bundled pwiz-sharp checkout
-    (GlimpseReaders=Bundled). When Skyline ships on .NET 10 with pwiz-sharp and every vendor reader in
+    Glimpse.Core.Data.IMsDataSource. Today it project-references a pwiz (ProteoWizard master) checkout
+    (GlimpseReaders=Bundled). When Skyline ships on .NET 10 with these readers and every vendor reader in
     its installation, GlimpseReaders=Skyline will reference those assemblies Private=false and resolve
     them from the running Skyline instead - see ..\..\Pwiz.props.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Glimpse.Pwiz</RootNamespace>
-    <!-- pwiz-sharp's own documentation/analyzer warnings are not ours to fix. -->
+    <!-- pwiz's own documentation/analyzer warnings are not ours to fix. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <Import Project="..\..\Pwiz.props" />
 
-  <Target Name="RequirePwizSharp" BeforeTargets="ResolveProjectReferences" Condition="'$(PwizAvailable)' != 'true'">
-    <Error Text="Glimpse needs a pwiz-sharp checkout to read instrument files and found none at $(PwizSharpDir). Clone ProteoWizard/pwiz beside this repository (so ..\..\ProteoWizard\pwiz\pwiz-sharp exists) or pass -p:PwizSharpDir=&lt;path&gt;." />
+  <Target Name="RequirePwiz" BeforeTargets="ResolveProjectReferences" Condition="'$(PwizAvailable)' != 'true'">
+    <Error Text="Glimpse needs a ProteoWizard/pwiz (master) checkout to read instrument files and found none at $(PwizDir). Clone it beside this repository (so ..\..\ProteoWizard\pwiz exists), or pass -p:PwizDir=&lt;path&gt;, set PWIZ_DIR, or name it in Pwiz.local.props (see Pwiz.props)." />
   </Target>
 
   <ItemGroup Condition="'$(GlimpseReaders)' == 'Bundled'">

@@ -1,32 +1,39 @@
 <Project>
 
   <!--
-    Where pwiz-sharp is, and how Glimpse gets its instrument-file readers.
+    Where ProteoWizard (pwiz) is, and how Glimpse gets its instrument-file readers.
 
-    pwiz-sharp is the .NET port of the ProteoWizard core. It has no package feed, so Glimpse
-    project-references an external checkout, the same way Skyline-PRISM does. The default is a
-    sibling organization checkout: from this repo, ..\..\ProteoWizard\pwiz\pwiz-sharp. Override with
+    pwiz's .NET readers have no package feed, so Glimpse project-references a checkout of
+    ProteoWizard/pwiz (master), the same way Skyline-PRISM does. PwizDir is the root of that checkout
+    (the folder holding Pwiz.sln). In order:
 
-        dotnet build -p:PwizSharpDir=<path-to>/pwiz/pwiz-sharp
-
-    or set the PWIZ_SHARP_DIR environment variable (CI's checkout-pwiz-sharp action does).
+        dotnet build -p:PwizDir=<path-to>/pwiz
+        the PWIZ_DIR environment variable (CI's checkout-pwiz action sets it)
+        Pwiz.local.props beside this file (not checked in), for a checkout kept somewhere else:
+            <Project><PropertyGroup><PwizDir>C:\Dev\pwiz</PwizDir></PropertyGroup></Project>
+        a sibling organization checkout: from this repo, ..\..\ProteoWizard\pwiz
 
     Vendor SDKs are license-gated: without -p:IAgreeToVendorLicenses=true the Thermo reader compiles
     to a stub that recognizes a .raw and refuses to read it.
 
     GlimpseReaders selects where the readers come from:
-      Bundled (default, today): project-reference pwiz-sharp and ship it in the tool zip.
-      Skyline (future):         once Skyline ships on .NET 10 with pwiz-sharp and every vendor reader
-                                in its installation, reference the same assemblies Private=false and
-                                resolve them at runtime from the running Skyline's folder. Only
-                                Glimpse.Pwiz may touch pwiz types, so that switch stays one project.
+      Bundled (default, today): project-reference pwiz and ship its readers in the tool zip.
+      Skyline (future):         once Skyline ships on .NET 10 with these readers in its installation,
+                                reference the same assemblies Private=false and resolve them at
+                                runtime from the running Skyline's folder. Only Glimpse.Pwiz may
+                                touch pwiz types, so that switch stays one project.
   -->
   <PropertyGroup>
-    <PwizSharpDir Condition="'$(PwizSharpDir)' == ''">$(PWIZ_SHARP_DIR)</PwizSharpDir>
-    <PwizSharpDir Condition="'$(PwizSharpDir)' == ''">$(MSBuildThisFileDirectory)..\..\ProteoWizard\pwiz\pwiz-sharp</PwizSharpDir>
-    <PwizMsDataProject>$(PwizSharpDir)\pwiz\src\MsData\MsData.csproj</PwizMsDataProject>
-    <PwizThermoProject>$(PwizSharpDir)\pwiz\src\Vendor\Thermo\Thermo.csproj</PwizThermoProject>
-    <PwizUtilProject>$(PwizSharpDir)\pwiz\src\Util\Util.csproj</PwizUtilProject>
+    <PwizDir Condition="'$(PwizDir)' == ''">$(PWIZ_DIR)</PwizDir>
+  </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)Pwiz.local.props"
+          Condition="'$(PwizDir)' == '' And Exists('$(MSBuildThisFileDirectory)Pwiz.local.props')" />
+
+  <PropertyGroup>
+    <PwizDir Condition="'$(PwizDir)' == ''">$(MSBuildThisFileDirectory)..\..\ProteoWizard\pwiz</PwizDir>
+    <PwizMsDataProject>$(PwizDir)\pwiz\data\msdata\MsData.csproj</PwizMsDataProject>
+    <PwizThermoProject>$(PwizDir)\pwiz\data\vendor_readers\Thermo\Thermo.csproj</PwizThermoProject>
 
     <PwizAvailable Condition="Exists('$(PwizMsDataProject)')">true</PwizAvailable>
     <PwizAvailable Condition="'$(PwizAvailable)' == ''">false</PwizAvailable>

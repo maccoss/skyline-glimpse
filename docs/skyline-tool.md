@@ -216,10 +216,10 @@ Everything that needs every spectrum's peaks rides on **one pass** over the file
 - **The peptide-like search finishes after the pass.** *Peptide-like (finding...)* means it is still running;
   *(reading...)* means a saved `run.hk` is being read instead. It is saved when it finishes
   ([file-formats.md](file-formats.md#runhk)).
-- **The reader seam.** Only `src/Glimpse.Pwiz` touches pwiz-sharp. Everything else sees `IMsDataSource`,
+- **The reader seam.** Only `src/Glimpse.Pwiz` touches pwiz. Everything else sees `IMsDataSource`,
   `SpectrumData` and `ScanHeader`. Today the readers are bundled (`GlimpseReaders=Bundled` in `Pwiz.props`);
   `GlimpseReaders=Skyline` is the planned switch to the readers in Skyline's own installation.
-- **Formats.** Thermo `.raw` through the bundled Thermo reader, and the open formats pwiz-sharp reads.
+- **Formats.** Thermo `.raw` through the bundled Thermo reader, and the open formats pwiz reads.
   `Glimpse.Pwiz` lists `.raw`, `.mzML`, `.mzXML`, `.mz5` and `.mzML.gz`; *Open file...* offers the first four
   and *All files*. See [file-formats.md](file-formats.md#data-files).
 
@@ -253,8 +253,8 @@ read by the build and the tests:
 
 | Variable | Read by | Effect |
 |----------|---------|--------|
-| `PWIZ_SHARP_DIR` | Build (`Pwiz.props`) | Where the pwiz-sharp checkout is, instead of `..\..\ProteoWizard\pwiz\pwiz-sharp` |
-| `IAgreeToVendorLicenses` | Build (pwiz-sharp) | `true` builds the license-gated Thermo reader (without it, a stub that cannot read a `.raw`). `Directory.Build.rsp` passes it to every build, but not to the restore that `dotnet build` and `dotnet test` run first; CI sets it as an environment variable |
+| `PWIZ_DIR` | Build (`Pwiz.props`) | The root of the pwiz (master) checkout, instead of `..\..\ProteoWizard\pwiz` |
+| `IAgreeToVendorLicenses` | Build (pwiz) | `true` builds the license-gated Thermo reader (without it, a stub that cannot read a `.raw`). `Directory.Build.rsp` passes it to every build, but not to the restore that `dotnet build` and `dotnet test` run first; CI sets it as an environment variable |
 | `GLIMPSE_TEST_DATA` | Tests | The test-data cache folder, instead of `%LOCALAPPDATA%\SkylineGlimpse\test-data` |
 | `GLIMPSE_BIG_RAW`, `GLIMPSE_BIG_RAW_MAX` | Tests | Time a pass over a run of your own (optionally its first N spectra) |
 | `GLIMPSE_TEST_SKY` | Tests | Read this `.sky` with the installed Skyline, as *Open document...* does |

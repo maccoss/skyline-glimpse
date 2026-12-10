@@ -9,7 +9,7 @@ The 14 MS1 scans of pwiz's `example_data/small.RAW` (LTQ-FT), centroided by the 
 
     msconvert small.RAW --mzML --64 --filter "peakPicking vendor msLevel=1-" --filter "msLevel 1" --outfile small_ms1_centroid.mzML
 
-with pwiz-sharp's msconvert (the same reader Glimpse uses). The test reads `small.RAW` through
+with pwiz's msconvert (the same reader Glimpse uses). The test reads `small.RAW` through
 `PwizMsDataSource.ReadSpectrum(i, centroid: true)`; the peaks were checked to be identical to the mzML's.
 
 ## Runs
@@ -23,6 +23,6 @@ with pwiz-sharp's msconvert (the same reader Glimpse uses). The test reads `smal
   Hardklor's built-in values, so the file is left out.
 - `hk_fticr_matthews.conf` is the same with FTICR at 100,000 (the LTQ-FT's analyzer) and
   `isotope_data = ISOTOPE_matthews.DAT`: Hardklor's ISOTOPE.DAT with the H, C, N, O and S entries (and their
-  Hx..Sx copies) replaced by exactly what `PwizEnvelopeModel` uses: pwiz-sharp's NIST abundances for H, N, O
+  Hx..Sx copies) replaced by exactly what `PwizEnvelopeModel` uses: pwiz's NIST abundances for H, N, O
   and S, and 13C 0.01084 (12C 0.98916), Dwight Matthews' value as used by IDCalc, Hardklor and Skyline. This
   isolates the port from the isotope abundances.
