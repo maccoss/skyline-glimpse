@@ -14,7 +14,7 @@ using Polarity = Glimpse.Core.Data.Polarity;
 namespace Glimpse.Pwiz;
 
 /// <summary>
-/// <see cref="IMsDataSource"/> over pwiz-sharp: Thermo .raw, mzML, mzXML and mz5.
+/// <see cref="IMsDataSource"/> over pwiz (ProteoWizard's .NET readers): Thermo .raw, mzML, mzXML and mz5.
 /// </summary>
 public sealed partial class PwizMsDataSource : IMsDataSource
 {

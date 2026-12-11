@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
     # The vendor-license flag as an environment variable, which every MSBuild evaluation sees.
     # Directory.Build.rsp does not reach the restore that dotnet build/test run first, so on a fresh
-    # pwiz-sharp checkout Waters.csproj (referenced only with the flag) was built but never restored.
+    # pwiz checkout Waters.csproj (referenced only with the flag) was built but never restored.
     env:
       IAgreeToVendorLicenses: 'true'
     steps:
@@ -27,8 +27,8 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Check out pwiz-sharp
-        uses: ./.github/actions/checkout-pwiz-sharp
+      - name: Check out pwiz
+        uses: ./.github/actions/checkout-pwiz
 
       # pwiz's small Thermo test files are downloaded from GitHub by the tests (tests/Glimpse.Tests/TestData.cs).
       # The test that downloads a run from Panorama (Category=PanoramaData) needs credentials CI does not have.

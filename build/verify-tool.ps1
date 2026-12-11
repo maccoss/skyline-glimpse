@@ -3,7 +3,7 @@
 
   Extracts SkylineGlimpse.zip to a clean directory (a fresh-install simulation) and launches
   SkylineGlimpse.exe with a dummy connection argument. The main window - and so ScottPlot/SkiaSharp and
-  the pwiz-sharp assemblies - load during startup, so a missing or broken dependency shows up as an
+  the pwiz assemblies - load during startup, so a missing or broken dependency shows up as an
   UNHANDLED entry in glimpse.log. The failed connection from the dummy argument is expected.
 
   Exit code 0 = launched and built its window cleanly; 1 = load failure or missing exe.

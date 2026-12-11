@@ -247,7 +247,7 @@ Skyline connection, unless it names a file or folder that exists:
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `PWIZ_SHARP_DIR` | `Pwiz.props` | Where pwiz-sharp is, when it is not the sibling checkout and `-p:PwizSharpDir` is not given |
+| `PWIZ_DIR` | `Pwiz.props` | The root of the pwiz (master) checkout, when it is not the sibling checkout and `-p:PwizDir` is not given |
 | `IAgreeToVendorLicenses` | MSBuild (as a property) | `true` builds the license-gated Thermo reader. `Directory.Build.rsp` passes it to every build, but not to the restore `dotnet build` and `dotnet test` run first; CI sets it as an environment variable, which the restore sees too |
 
 `GLIMPSE_TEST_DATA`, `GLIMPSE_BIG_RAW`, `GLIMPSE_BIG_RAW_MAX` and `GLIMPSE_TEST_SKY` are read only by the tests
