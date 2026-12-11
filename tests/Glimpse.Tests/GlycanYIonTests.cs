@@ -283,6 +283,25 @@ public sealed class GlycanYIonTests
     }
 
     [Fact]
+    public void AnnotateTriesHigherChargesWhenTheInstrumentsHoldsNoLadder()
+    {
+        // A peptide of 1500 with HexNAc2-Hex3 (892.317217; 2392.317217 together): 798.446349 at 3+. The instrument calls
+        // it 2+, a precursor of 1594.878145: too light for the peptide with a HexNAc (1703.079373).
+        var (mz, intensity) = Spectrum(Ladder1500);
+        var none = Array.Empty<(string, int)>();
+        Assert.Equal(1500, Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 798.446349, selectedCharge: 2)).PeptideMass, 4);
+        // Reported 1+ with 2+ Y ions: found at 2+.
+        Assert.Equal(5, Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 3000, selectedCharge: 1)).IonsMatched);
+        // At a charge the instrument did not give, four ions are not enough.
+        var four = Spectrum(Ladder1500.Take(4).ToArray());
+        Assert.Empty(GlycanYIons.Annotate(four.Mz, four.Intensity, Ppm15, none, selectedMz: 798.446349, selectedCharge: 2));
+        Assert.Single(GlycanYIons.Annotate(four.Mz, four.Intensity, Ppm15, none, selectedMz: 798.446349, selectedCharge: 3));
+        // No charge to 6+ puts a precursor at 285 m/z above the peptide with a HexNAc (1703.079373 needs 1704.2 at 6+).
+        Assert.Empty(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 284.5, selectedCharge: 2));
+        Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 285.0, selectedCharge: 2));
+    }
+
+    [Fact]
     public void AnnotateFindsTheLadderWhenNoDocumentPeptideHasOne()
     {
         var (mz, intensity) = Spectrum(Ladder1500);
@@ -296,9 +315,12 @@ public sealed class GlycanYIonTests
         // A selected precursor holds the peptide under its mass less a HexNAc (1703.079373: 852.54696 at 2+), and the ions to its charge.
         Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 852.54696297, selectedCharge: 2));
         Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 852.50, selectedCharge: 2));   // 0.094 under: the precursor's error
-        Assert.Empty(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 852.49, selectedCharge: 2));
-        Assert.Empty(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 3000, selectedCharge: 1));
+        var four = Spectrum(Ladder1500.Take(4).ToArray());
+        Assert.Single(GlycanYIons.Annotate(four.Mz, four.Intensity, Ppm15, none, selectedMz: 852.50, selectedCharge: 2));
+        Assert.Empty(GlycanYIons.Annotate(four.Mz, four.Intensity, Ppm15, none, selectedMz: 852.49, selectedCharge: 2));
         Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 1000, selectedCharge: 3));
+        // A charge above the highest tried is still tried itself.
+        Assert.Single(GlycanYIons.Annotate(four.Mz, four.Intensity, Ppm15, none, selectedMz: 300, selectedCharge: 7));
         // A selected m/z without a charge holds nothing.
         Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 300));
         Assert.Single(GlycanYIons.Annotate(mz, intensity, Ppm15, none, selectedMz: 300, selectedCharge: 0));

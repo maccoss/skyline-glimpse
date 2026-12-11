@@ -653,6 +653,10 @@ most spectra. Two more limits:
 - A peptide lighter than 500 Da is not looked for: the glycan's own fragments (HexNAc 204.09, HexNAc2 407.17,
   HexNAc2-Hex 569.22...) make the same ladder on a "peptide" of mass 0.
 - A selected precursor (DDA) holds the peptide under its own mass less a HexNAc, and the ions to its charge.
+  The instrument's charge can be too low, which would hide a real ladder under too light a precursor, so when
+  there is no ladder at that charge each higher one to 6+ (`MaxPrecursorCharge`) is tried, the lowest with a
+  ladder winning. Such a ladder needs 5 ions (`MinMatchedAtAnotherCharge`), one more, since the precursor no
+  longer argues for it.
 
 It is not tried when the tolerance is wider than 0.1 m/z at 1000 (an ion trap's ± 0.5): at unit resolution a
 ladder cannot be told from chance. The title then reads "a peptide of mass ... (found from the spectrum)": a
