@@ -189,7 +189,8 @@ public static class GlycanYIons
     /// The glycan Y ions to label in a glycopeptide's spectrum: those of each document peptide in it with a
     /// glycosylation site and at least <see cref="MinMatched"/> Y ions that carry a sugar, the peptide with one HexNAc
     /// among them (to its precursor's charge); with none, the ladder <see cref="Find"/> finds, held under a selected
-    /// precursor's mass and charge.
+    /// precursor's mass and charge, and failing that under its mass at each higher charge to
+    /// <see cref="MaxPrecursorCharge"/> with <see cref="MinMatchedAtAnotherCharge"/> ions (the instrument's charge can be too low).
     /// </summary>
     /// <param name="peptides">The document precursors in the spectrum: modified sequence (masses) and charge.</param>
     public static IReadOnlyList<GlycanYLadder> Annotate(double[] mz, double[] intensity, MzTolerance tolerance,
@@ -207,11 +208,27 @@ public static class GlycanYIons
         }
         if (ladders.Count > 0)
             return ladders;
-        var known = selectedMz is not null && selectedCharge is > 0;
-        var found = Find(mz, intensity, tolerance, known ? Math.Min(MaxCharge, selectedCharge!.Value) : MaxCharge,
-            known ? (selectedMz!.Value - Mass.Proton) * selectedCharge!.Value - HexNAc + PrecursorSlack : double.PositiveInfinity);
-        return found is null ? Array.Empty<GlycanYLadder>() : new[] { found };
+        if (selectedMz is not { } precursorMz || selectedCharge is not > 0)
+            return Find(mz, intensity, tolerance) is { } any ? new[] { any } : Array.Empty<GlycanYLadder>();
+        // The instrument's charge first. It can be wrong (a co-isolated or misjudged envelope), and a lower one than
+        // the truth hides the ladder under too light a ceiling, so each higher charge is tried in turn: the lowest
+        // that holds a ladder, which must then have one ion more (the ceiling no longer argues for it). A lower
+        // charge than reported can only search less, so none is tried.
+        for (var charge = selectedCharge.Value; charge <= Math.Max(selectedCharge.Value, MaxPrecursorCharge); charge++)
+        {
+            var needed = charge == selectedCharge.Value ? MinMatchedWithoutPeptide : MinMatchedAtAnotherCharge;
+            if (Find(mz, intensity, tolerance, Math.Min(MaxCharge, charge), (precursorMz - Mass.Proton) * charge - HexNAc + PrecursorSlack) is { } found
+                && found.IonsMatched >= needed)
+                return new[] { found };
+        }
+        return Array.Empty<GlycanYLadder>();
     }
+
+    /// <summary>The highest precursor charge tried when the instrument's own holds no ladder.</summary>
+    public const int MaxPrecursorCharge = 6;
+
+    /// <summary>The Y ions a ladder needs when it fits the precursor only at a higher charge than the instrument gave.</summary>
+    public const int MinMatchedAtAnotherCharge = 5;
 
     /// <summary>How far past a selected precursor's mass less a HexNAc a peptide may be (the precursor's own error).</summary>
     private const double PrecursorSlack = 0.1;
