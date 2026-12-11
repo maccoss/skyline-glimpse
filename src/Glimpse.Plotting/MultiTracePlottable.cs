@@ -53,8 +53,9 @@ public sealed class MultiTracePlottable : IPlottable
 
     public void Render(RenderPack rp)
     {
-        // Many overlapping traces read as a density when each is partly transparent.
-        var alpha = AlphaFor(_traces.Count);
+        // Opaque, however many: peptide peaks are narrow and rarely overlap, and a translucent 1-pixel trace
+        // among thousands was too faint to see.
+        const byte alpha = 255;
         using var paint = new SKPaint { IsAntialias = _traces.Count < 500, Style = SKPaintStyle.Stroke, StrokeWidth = LineWidth };
         using var path = new SKPath();
         foreach (var t in _traces)
@@ -76,14 +77,6 @@ public sealed class MultiTracePlottable : IPlottable
             rp.Canvas.DrawPath(path, paint);
         }
     }
-
-    /// <summary>
-    /// Opacity of each trace: opaque up to 20 traces, then falling as count^-1/4 so overlapping traces
-    /// read as a density, but never below 150 of 255. Peptide peaks are narrow and rarely overlap, so a
-    /// lower floor (40 once) left thousands of 1-pixel traces too faint to see.
-    /// </summary>
-    internal static byte AlphaFor(int traceCount) =>
-        (byte)Math.Clamp(255 * Math.Pow(20.0 / Math.Max(20, traceCount), 0.25), 150, 255);
 
     private void BuildPath(TraceLine t, SKPath path)
     {

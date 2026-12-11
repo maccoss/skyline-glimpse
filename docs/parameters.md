@@ -68,7 +68,7 @@ under `Figures`.
 | Minor tick length | `Figures.MinorTickLength` | number | `4` | 0.5 to 20 | |
 | Minor tick thickness | `Figures.MinorTickWidth` | number | `1.5` | 0.5 to 20 | |
 | TIC and base peak line width | `Figures.TraceWidth` | number | `2` | 0.5 to 20 | TIC, base peak, Assigned and Peptide-like traces. The Glyco and -H3PO4 points are 4 times this across |
-| XIC line width (a few traces) | `Figures.XicWidth` | number | `2.5` | 0.5 to 20 | XICs when 20 or fewer are drawn. Past 20 traces they are drawn at 3/5 of this (1.5), past 200 at 2/5 (1) |
+| XIC line width (a few traces) | `Figures.XicWidth` | number | `2.5` | 0.5 to 20 | XICs when 20 or fewer are drawn. Past 20 traces they are drawn at 3/5 of this (1.5), however many, and always opaque |
 | Spectrum stick width | `Figures.StickWidth` | number | `1.5` | 0.5 to 20 | Spectrum peaks no peptide claims |
 | Assigned peak stick width | `Figures.AssignedStickWidth` | number | `2.5` | 0.5 to 20 | Spectrum peaks a document peptide claims |
 | Grow text and lines with the plot (up to 2.5 times) | `Figures.ScaleWithPlotSize` | true/false | `true` | | A plot larger than 1000 x 400 scales every size above by the square root of its area ratio, from 1 up to 2.5. Off keeps the sizes as set |
@@ -192,7 +192,7 @@ the numbers.
 | Assigned | Chromatogram | off | | The signal document peptides claim inside their integrated peaks, each peak once. Needs a document |
 | Peptide-like | Chromatogram | off | | The peptide-like signal. Enabled once the search is done |
 | Glyco, -H3PO4 | Chromatogram | off | | A point for each flagged spectrum. Enabled once the spectra are classified |
-| XIC | Chromatogram | Off | Off, Summed, Per protein, Per peptide | While it is Off, or until you pick a mode, a new selection of up to 100 peptides switches it to Per peptide, a larger one to Summed |
+| XIC | Chromatogram | Off | Off, Summed, Per protein, Per peptide | While it is Off, or until you pick a mode, a new selection switches it to Per peptide, whatever its size |
 | XIC level (the box after XIC) | Chromatogram | MS2 fragments | MS2 fragments, MS1 precursor | The document's fragment transitions, or its precursor isotopes |
 | Scale XICs separately | Chromatogram | on | | On: the XICs get their own axis on the right. Off: they share the TIC's axis |
 | Integrated only | Chromatogram | on | | On: each XIC only between Skyline's integration boundaries in this file, and a summed trace counts each claimed peak once. Off: 1 minute either side of the peak as well, and each distinct precursor is summed once |

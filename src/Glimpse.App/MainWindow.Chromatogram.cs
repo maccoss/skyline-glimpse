@@ -31,8 +31,24 @@ public partial class MainWindow
         StylePlot(ChromPlot.Plot, "Retention time (min)", "Intensity");
         PlotClicks.OnClick(ChromPlot, c => OnChromatogramClick(c.X));
         PlotClicks.OnReset(ChromPlot, ResetChromZoom);
-        PlotClicks.KeepFromZero(ChromPlot, ChromPlot.Plot.Axes.Left, ChromPlot.Plot.Axes.Right);
+        _flagAxis = ChromPlot.Plot.Axes.AddRightAxis();
+        _flagAxis.IsVisible = false;
+        StyleFlagAxis();
+        PlotClicks.KeepFromZero(ChromPlot, ChromPlot.Plot.Axes.Left, ChromPlot.Plot.Axes.Right, _flagAxis);
         ChromPlot.MouseMove += OnChromatogramMouseMove;
+    }
+
+    /// <summary>
+    /// The flagged MS/MS spectra's own intensity axis, on the right: an oxonium-ion sum or a loss peak is a
+    /// hundred-thousandth of an MS1 TIC, and lies flat on the TIC's axis. Used while another run trace is drawn.
+    /// </summary>
+    private ScottPlot.IYAxis _flagAxis = null!;
+
+    /// <summary>The flag axis styled as the plot's others are (FigureStyle.Apply styles only the standard four).</summary>
+    private void StyleFlagAxis()
+    {
+        FigureStyle.StyleAxis(_flagAxis);
+        _flagAxis.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = FigureStyle.TickLabel };
     }
 
     /// <summary>All scans, MS1, MS2, then one entry per isolation window (capped, for DDA data).</summary>
@@ -108,7 +124,12 @@ public partial class MainWindow
             // Drawn over the TIC: total and assigned side by side, the gap between them unassigned.
             AddTrace(plot, AssignedTrace(signals, filter, units), Colors.SeaGreen, runAxis, hasXics);
         }
-        AddFlagTraces(plot, filter, units, runAxis, hasXics);
+        var hasOtherRunTraces = TicCheck.IsChecked == true || BpcCheck.IsChecked == true
+            || (AssignedCheck.IsChecked == true && _run.Signals is not null)
+            || (PeptideLikeCheck.IsChecked == true && _run.PeptideLike is not null);
+        var separateFlagAxis = AddFlagTraces(plot, filter, units, hasOtherRunTraces ? _flagAxis : runAxis, hasXics) && hasOtherRunTraces;
+        _flagAxis.IsVisible = separateFlagAxis;
+        _flagAxis.Label.Text = separateFlagAxis ? FlagAxisLabel(units) : "";
 
         if (hasXics)
         {
@@ -140,6 +161,8 @@ public partial class MainWindow
             plot.Axes.SetLimitsY(0, plot.Axes.GetLimits(plot.Axes.Bottom, plot.Axes.Left).Top, plot.Axes.Left);
             if (separateXicAxis)
                 plot.Axes.SetLimitsY(0, plot.Axes.GetLimits(plot.Axes.Bottom, plot.Axes.Right).Top, plot.Axes.Right);
+            if (separateFlagAxis)
+                plot.Axes.SetLimitsY(0, plot.Axes.GetLimits(plot.Axes.Bottom, _flagAxis).Top, _flagAxis);
         }
         if (_currentScan >= 0)
             MarkChromatogram(_run.Index[_currentScan].RetentionTime);
@@ -157,6 +180,7 @@ public partial class MainWindow
         _chromMarker = null;
         _xicPlottable = null;
         plot.Axes.Right.IsVisible = false;
+        _flagAxis.IsVisible = false;
         plot.Legend.IsVisible = false;
         var soFar = preview.SoFar;
         var filter = soFar.IndicesOfLevel(1).Count > 0 ? ScanFilter.Ms1 : ScanFilter.All;

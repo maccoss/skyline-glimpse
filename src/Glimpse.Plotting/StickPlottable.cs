@@ -38,6 +38,12 @@ public sealed class StickPlottable : IPlottable
     /// <summary>Optional per-peak labels; null entries are not labeled.</summary>
     public string?[]? PeakLabels { get; set; }
 
+    /// <summary>
+    /// Peaks whose labels are placed before the others' (null: none): where two labels would overlap, a peak that is
+    /// explained (a peptide's fragment, an oxonium or glycan ion) keeps its label over a more intense one that is not.
+    /// </summary>
+    public bool[]? PriorityLabels { get; set; }
+
     /// <summary>Line width in pixels for colored (assigned) peaks.</summary>
     public float HighlightWidth { get; set; } = FigureStyle.AssignedStickWidth;
 
@@ -93,7 +99,7 @@ public sealed class StickPlottable : IPlottable
             if (PeakLabels![i] is not null)
                 labeled.Add(i);
         }
-        labeled.Sort((a, b) => _intensity[b].CompareTo(_intensity[a]));
+        labeled = LabelOrder(labeled, _intensity, PriorityLabels);
 
         using var font = new SKFont(SKTypeface.Default, LabelFontSize);
         using var text = new SKPaint { IsAntialias = true };
@@ -115,6 +121,10 @@ public sealed class StickPlottable : IPlottable
             rp.Canvas.DrawText(PeakLabels![i]!, boxes[k].Left + 1, boxes[k].Bottom - 2, font, text);
         }
     }
+
+    /// <summary>The order labels are offered a place in: priority peaks first, then the most intense first (ties by m/z order).</summary>
+    internal static List<int> LabelOrder(IEnumerable<int> labeled, double[] intensity, bool[]? priority) =>
+        labeled.OrderByDescending(i => priority is not null && priority[i]).ThenByDescending(i => intensity[i]).ThenBy(i => i).ToList();
 
     /// <summary>Indices of the peaks whose labels were drawn in the last render (for tests and hover).</summary>
     public IReadOnlyList<int> LastPlacedLabels { get; private set; } = Array.Empty<int>();

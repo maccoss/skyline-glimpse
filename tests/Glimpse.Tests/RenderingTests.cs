@@ -106,6 +106,16 @@ public class RenderingTests
     }
 
     [Fact]
+    public void ManyTracesStayOpaque()
+    {
+        // 600 traces, one of them red and wide at y = 8, the rest along the bottom: the red one is pure red on white.
+        var lines = Enumerable.Range(0, 599).Select(i => new TraceLine(new[] { 0.0, 10 }, new[] { 0.5, 0.5 }, Colors.Blue, "b" + i))
+            .Append(new TraceLine(new[] { 0.0, 10 }, new[] { 8.0, 8 }, new Color(255, 0, 0), "red")).ToArray();
+        var (plot, bmp) = Render(new MultiTracePlottable(lines) { LineWidth = 5 }, 0, 10, 0, 10);
+        Assert.Equal(new SKColor(255, 0, 0), At(bmp, plot.GetPixel(new Coordinates(5, 8))));
+    }
+
+    [Fact]
     public void EachTraceKeepsItsOwnColor()
     {
         // Drawn in order red then green: green's path must not carry red's line with it.
@@ -115,16 +125,6 @@ public class RenderingTests
         var r = At(bmp, plot.GetPixel(new Coordinates(5, 8)));
         Assert.True(r.Red > r.Green + 60, $"red trace stays red: {r}");
     }
-
-    [Theory]
-    [InlineData(1, 255)]
-    [InlineData(20, 255)]
-    [InlineData(40, 214)]
-    [InlineData(80, 180)]
-    [InlineData(300, 150)]
-    [InlineData(10_000, 150)]
-    public void ManyTracesBecomeTranslucent(int count, int alpha) =>
-        Assert.Equal(alpha, MultiTracePlottable.AlphaFor(count));
 
     [Fact]
     public void AxisLimitsPadSpectraAndIgnoreBadTraceValues()

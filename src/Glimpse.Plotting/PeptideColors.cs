@@ -9,19 +9,20 @@ namespace Glimpse.Plotting;
 /// </summary>
 public static class PeptideColors
 {
-    // Tableau 20, minus the two greys. No peptide is ever drawn black or grey: grey means unassigned, and
-    // black a peptide-like isotope envelope no document peptide explains.
+    // Tableau 10 without its grey and its pink, then eight darker hues between them. No peptide is ever drawn
+    // black or grey (grey means unassigned, black a peptide-like isotope envelope no document peptide explains),
+    // nor pink or magenta (a glycopeptide's oxonium and glycan Y ions), nor a pale tint: a label in the peak's
+    // color must be readable on white.
     private static readonly Color[] Palette =
     {
         Color.FromHex("#1f77b4"), Color.FromHex("#ff7f0e"), Color.FromHex("#2ca02c"), Color.FromHex("#d62728"),
-        Color.FromHex("#9467bd"), Color.FromHex("#8c564b"), Color.FromHex("#e377c2"), Color.FromHex("#bcbd22"),
-        Color.FromHex("#17becf"), Color.FromHex("#aec7e8"), Color.FromHex("#ffbb78"), Color.FromHex("#98df8a"),
-        Color.FromHex("#ff9896"), Color.FromHex("#c5b0d5"), Color.FromHex("#c49c94"), Color.FromHex("#f7b6d2"),
-        Color.FromHex("#dbdb8d"), Color.FromHex("#9edae5"),
+        Color.FromHex("#9467bd"), Color.FromHex("#8c564b"), Color.FromHex("#bcbd22"), Color.FromHex("#17becf"),
+        Color.FromHex("#637939"), Color.FromHex("#8c6d31"), Color.FromHex("#e6550d"), Color.FromHex("#1b7837"),
+        Color.FromHex("#843c39"), Color.FromHex("#5e4fa2"), Color.FromHex("#66a61e"), Color.FromHex("#e6ab02"),
     };
 
-    /// <summary>Color for a peak shared by more than one peptide: a vivid magenta no peptide has (never black or grey).</summary>
-    public static Color Shared { get; } = Color.FromHex("#c800c8");
+    /// <summary>Color for a peak shared by more than one peptide: a navy no peptide has (never black, grey or pink).</summary>
+    public static Color Shared { get; } = Color.FromHex("#26348a");
 
     /// <summary>
     /// A peptide's color dimmed (a peptide other than the focused one): its own hue, 70% of the way to white,
@@ -38,9 +39,9 @@ public static class PeptideColors
     public static Color ForKey(string key) => Palette[Slot(key)];
 
     /// <summary>
-    /// Colors for a selection, in selection order: the nine strong hues first, then their light
-    /// variants, so a handful of selected peptides never share a hue (hashing them could give two the
-    /// same, or a dark and a light shade of one hue). Peptides beyond the palette take their usual color.
+    /// Colors for a selection, in selection order: the eight strong hues first, then the darker
+    /// ones, so a handful of selected peptides never share a hue (hashing them could give two the
+    /// same). Peptides beyond the palette take their usual color.
     /// </summary>
     public static Dictionary<DocPeptide, Color> ForSelection(IEnumerable<DocPeptide> peptides)
     {

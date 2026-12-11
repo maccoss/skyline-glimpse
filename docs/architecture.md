@@ -407,7 +407,7 @@ skipping a beat when the window is minimized, *Follow Skyline* is off, or a push
 | File | Job |
 |---|---|
 | `MainWindow.xaml.cs` | Startup, connecting to Skyline (retried every 5 s for up to 10 min while it is busy), opening a file (`OpenFileAsync`), the settings dialog and what each change triggers, awaiting and saving the peptide-like search, the arrow keys, and the `LoadedRun` class |
-| `MainWindow.Document.cs` | Loading the document in three steps, fetching each file's peaks, the document pass, selection polling, navigating Skyline, and the default XIC mode (per peptide up to 100 peptides, else summed) |
+| `MainWindow.Document.cs` | Loading the document in three steps, fetching each file's peaks, the document pass, selection polling, navigating Skyline, and the default XIC mode (per peptide) |
 | `MainWindow.Chromatogram.cs` | Scan filters, the TIC, base peak, Assigned, Peptide-like and flag traces, the preview while a file is read, XICs (built at once up to 200 peptides, in the background above) |
 | `MainWindow.Heatmap.cs` | The intensity, peptides-per-spectrum and assigned-fraction heatmaps; each intensity grid's saturation level is worked out once and cached |
 | `MainWindow.ChargeStates.cs` | The Charge states tab |

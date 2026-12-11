@@ -156,10 +156,12 @@ public partial class MainWindow
     /// MS1): its oxonium-ion signal, or its H3PO4-loss peak, in the chosen units; and behind them, each region the
     /// flags persist in, shaded from its first flagged spectrum to its last.
     /// </summary>
-    private void AddFlagTraces(Plot plot, ScanFilter filter, IntensityUnits units, IYAxis axis, bool dimmed)
+    /// <returns>Whether any flagged spectrum was drawn.</returns>
+    private bool AddFlagTraces(Plot plot, ScanFilter filter, IntensityUnits units, IYAxis axis, bool dimmed)
     {
         if (_run?.MsmsFlags is not { } flags)
-            return;
+            return false;
+        var drawn = false;
         var calibration = Calibration;
         bool Shown(int scan) => filter.MsLevel == 1 || filter.Accepts(_run.Index[scan]);
 
@@ -175,6 +177,7 @@ public partial class MainWindow
             points.MarkerSize = FigureStyle.TraceWidth * 4;
             points.LegendText = $"{name} ({shown.Length:N0})";
             points.Axes.YAxis = axis;
+            drawn = true;
         }
 
         void Spans(MsmsRegionKind kind, Color color)
@@ -200,6 +203,16 @@ public partial class MainWindow
             Spans(MsmsRegionKind.PhosphoLoss, PhosphoColor);
             Points(flags.PhosphoScans, s => flags.PhosphoLoss[s].Intensity, "-H3PO4 peak", PhosphoColor);
         }
+        return drawn;
+    }
+
+    /// <summary>The flag axis's label: what its points are, in the plot's units.</summary>
+    private string FlagAxisLabel(IntensityUnits units)
+    {
+        var glyco = GlycoCheck.IsChecked == true;
+        var phospho = PhosphoCheck.IsChecked == true;
+        var what = glyco && phospho ? "Oxonium / -H3PO4" : glyco ? "Oxonium ion" : "-H3PO4 peak";
+        return what + " " + IntensityConversion.Label(units).ToLowerInvariant();
     }
 
     private bool ShowsFlagTraces => _run?.MsmsFlags is not null && (GlycoCheck.IsChecked == true || PhosphoCheck.IsChecked == true);

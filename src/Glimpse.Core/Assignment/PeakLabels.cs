@@ -32,6 +32,15 @@ public static class PeakLabels
         return all ? string.Join("/", labels.Distinct()) : labels[0] + (matches.Count > 1 ? "*" : "");
     }
 
+    /// <summary>
+    /// A peak's label with a second account of the peak added ("b6 / -H3PO4 2+"): the mark alone when the peak
+    /// has no label, and the label unchanged when it already names the mark.
+    /// </summary>
+    public static string WithMark(string? label, string mark) =>
+        string.IsNullOrEmpty(label) ? mark
+        : label.Split(" / ").Contains(mark) ? label
+        : label + " / " + mark;
+
     public static string Precursor(DocPrecursor precursor)
     {
         var label = string.Equals(precursor.LabelType, "light", StringComparison.OrdinalIgnoreCase) ? "" : " " + precursor.LabelType;

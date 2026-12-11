@@ -393,10 +393,10 @@ public partial class MainWindow
         SelectionList.ItemsSource = peptides;
         SelectionHeader.Text = $"Selection: {peptides.Count:N0} peptide{(peptides.Count == 1 ? "" : "s")} ({source})";
         // Show something as soon as there is a selection: each peptide in its own color (as in the spectrum),
-        // or one summed trace for a selection too large to tell apart. A mode the user picked is kept.
+        // however many there are (every peptide of the document is a selection too). A mode the user picked is kept.
         if (peptides.Count > 0 && (XicModeCombo.SelectedIndex == 0 || !_xicModeChosen))
         {
-            var mode = peptides.Count <= MaxAutoPerPeptide ? (int)Core.Chromatograms.XicMode.PerPeptide : (int)Core.Chromatograms.XicMode.Summed;
+            const int mode = (int)Core.Chromatograms.XicMode.PerPeptide;
             if (XicModeCombo.SelectedIndex != mode)
             {
                 _settingXicMode = true;
@@ -413,9 +413,6 @@ public partial class MainWindow
         }
         RefreshChromatogram(autoscale: true);   // the whole run with the TIC, else the new selection's XICs
     }
-
-    /// <summary>Selections up to this size get one XIC per peptide by default; larger ones a summed trace.</summary>
-    private const int MaxAutoPerPeptide = 100;
 
     /// <summary>True once the user has picked an XIC mode, which selections then keep.</summary>
     private bool _xicModeChosen;
