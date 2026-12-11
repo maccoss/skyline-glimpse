@@ -398,19 +398,19 @@ Started that way (or as `SkylineGlimpse.exe <data file or .sky>`):
 *How the code is organized, threaded and tested: [Architecture](docs/architecture.md).*
 
 Glimpse is .NET 10 / WPF / ScottPlot 5. It reads data files with
-[pwiz-sharp](https://github.com/ProteoWizard/pwiz), the .NET port of ProteoWizard, which it expects as
-a sibling checkout:
+[ProteoWizard](https://github.com/ProteoWizard/pwiz)'s .NET readers, built from a checkout of pwiz master,
+which it expects as a sibling:
 
 ```
 <parent>/
   maccoss/skyline-glimpse/          (this repository)
-  ProteoWizard/pwiz/pwiz-sharp/     (the reader)
+  ProteoWizard/pwiz/                (the readers: pwiz master)
 ```
 
-Point elsewhere with `-p:PwizSharpDir=<path>/pwiz/pwiz-sharp` or the `PWIZ_SHARP_DIR` environment
-variable. The Thermo SDK is license-gated; `Directory.Build.rsp` passes `-p:IAgreeToVendorLicenses=true`
+Point elsewhere with `-p:PwizDir=<path>/pwiz`, the `PWIZ_DIR` environment variable, or a `Pwiz.local.props`
+beside `Pwiz.props` (not checked in; `Pwiz.props` shows its one line). The Thermo SDK is license-gated; `Directory.Build.rsp` passes `-p:IAgreeToVendorLicenses=true`
 to every build. That flag does not reach the restore `dotnet build` and `dotnet test` run first, so on a
-fresh pwiz-sharp checkout run `dotnet restore Glimpse.sln` once first, or set the `IAgreeToVendorLicenses`
+fresh pwiz checkout run `dotnet restore Glimpse.sln` once first, or set the `IAgreeToVendorLicenses`
 environment variable to `true` (CI does).
 
 ```powershell
@@ -440,7 +440,7 @@ Skyline, as Open document... does (it never saves it).
 ### Continuous integration
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`: it checks out
-pwiz-sharp at the commit pinned in [`checkout-pwiz-sharp`](.github/actions/checkout-pwiz-sharp/action.yml),
+pwiz at the commit pinned in [`checkout-pwiz`](.github/actions/checkout-pwiz/action.yml),
 runs the tests with a 90% line-coverage gate on every Glimpse project the tests reference (all but the WPF app), then packages and launch-verifies
 `SkylineGlimpse.zip` and keeps it as a build artifact. The Panorama test (`Category=PanoramaData`) is skipped
 there, since CI has no Panorama credentials. [`release.yml`](.github/workflows/release.yml) builds the zip for a `v*` tag and publishes
@@ -466,8 +466,8 @@ at release time. Release notes accumulate in
 
 ## Vendor readers
 
-pwiz-sharp and the Thermo reader are **bundled for now**. Skyline will soon ship on .NET 10 with
-pwiz-sharp and every vendor reader in its own installation. Glimpse will then load those from the
+pwiz's readers, the Thermo reader among them, are **bundled for now**. Skyline will soon ship on .NET 10 with
+them and every vendor reader in its own installation. Glimpse will then load those from the
 running Skyline instead of carrying copies (`-p:GlimpseReaders=Skyline`, see `Pwiz.props`), and read
 every format Skyline does. Only `Glimpse.Pwiz` touches pwiz types, so that switch is confined to one
 project.
@@ -480,7 +480,7 @@ project.
 | `src/Glimpse.Features` | Signal found without the document: the Hardklor port and Kronik linking (peptide-like signal, the `.hk` cache), the charge-state summary, and the glycopeptide and phosphate-loss MS/MS flags |
 | `src/Glimpse.Library` | BiblioSpec `.blib` reader |
 | `src/Glimpse.Plotting` | ScottPlot plottables (spectrum sticks, many-trace XICs), the figure style, and the saved settings |
-| `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz-sharp, and `PwizEnvelopeModel`, the isotope model behind the Hardklor port |
+| `src/Glimpse.Pwiz` | The reader seam: `IMsDataSource` over pwiz, and `PwizEnvelopeModel`, the isotope model behind the Hardklor port |
 | `src/Glimpse.Skyline` | Skyline JSON-RPC connection and report loading (vendored client in `external/SkylineTool`); reading a closed `.sky` with the installed Skyline; the Start Menu shortcut |
 | `src/Glimpse.App` | WPF window and tool-inf manifest |
 | `tests/Glimpse.Tests` | xUnit, using pwiz's Thermo test files and a fake Skyline that speaks its pipe protocol |

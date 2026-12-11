@@ -22,14 +22,14 @@
   <Import Project="..\Pwiz.props" />
 
   <Target Name="RequirePwiz" BeforeTargets="Pack" Condition="'$(PwizAvailable)' != 'true'">
-    <Error Text="No pwiz-sharp checkout at $(PwizSharpDir); the packaged tool could not read instrument files. Clone ProteoWizard/pwiz beside this repository or pass -p:PwizSharpDir." />
+    <Error Text="No ProteoWizard/pwiz checkout at $(PwizDir); the packaged tool could not read instrument files. Clone it beside this repository or pass -p:PwizDir (see Pwiz.props)." />
   </Target>
 
   <Target Name="Pack">
     <RemoveDir Directories="$(PublishDir)" />
     <MakeDir Directories="$(PublishDir);$(ZipDir)" />
     <!-- PublishDir stays LAST: its trailing backslash would otherwise escape the closing quote. -->
-    <Exec Command="dotnet publish &quot;$(AppProject)&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained false /p:UseAppHost=true /p:PwizSharpDir=&quot;$(PwizSharpDir)&quot; /p:IAgreeToVendorLicenses=true /p:PublishDir=&quot;$(PublishDir)&quot;" />
+    <Exec Command="dotnet publish &quot;$(AppProject)&quot; -c $(Configuration) -r $(RuntimeIdentifier) --self-contained false /p:UseAppHost=true /p:PwizDir=&quot;$(PwizDir)&quot; /p:IAgreeToVendorLicenses=true /p:PublishDir=&quot;$(PublishDir)&quot;" />
     <Delete Files="$(ZipPath)" Condition="Exists('$(ZipPath)')" />
     <ZipDirectory SourceDirectory="$(PublishDir)" DestinationFile="$(ZipPath)" />
     <Message Importance="high" Text="Packaged $(ZipPath)" />

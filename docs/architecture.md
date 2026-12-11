@@ -21,8 +21,8 @@ Line references (`ScanIndexBuilder.cs:117`) are to the code as of v26.3.0.
 
 ## 1. Projects
 
-Eight Glimpse projects in `Glimpse.sln` (the solution also lists six pwiz-sharp projects), plus four vendored
-Skyline files and the pwiz-sharp checkout.
+Eight Glimpse projects in `Glimpse.sln`, plus four vendored Skyline files and the pwiz checkout (its projects
+are built through `Glimpse.Pwiz`'s references, not listed in the solution).
 
 ```mermaid
 flowchart BT
@@ -34,7 +34,7 @@ flowchart BT
     Skyline["Glimpse.Skyline<br/>net10.0-windows, Parquet.Net"]
     App["Glimpse.App (SkylineGlimpse.exe)<br/>net10.0-windows10.0.19041.0, ScottPlot.WPF"]
     Tests["Glimpse.Tests<br/>net10.0-windows, xUnit"]
-    PwizSharp["pwiz-sharp checkout<br/>MsData, Vendor/Thermo"]
+    PwizCheckout["pwiz checkout (master)<br/>msdata, vendor_readers/Thermo"]
     Vendored["external/SkylineTool<br/>4 files, link-compiled"]
 
     Features --> Core
@@ -43,7 +43,7 @@ flowchart BT
     Skyline --> Core
     Pwiz --> Core
     Pwiz --> Features
-    Pwiz --> PwizSharp
+    Pwiz --> PwizCheckout
     Skyline -.-> Vendored
     App --> Core
     App --> Features
@@ -100,27 +100,27 @@ Only `Glimpse.Pwiz` references pwiz types. Every other project reads data files 
 (`PwizMsDataSource.cs:43`). The Thermo reader is plugged into pwiz's format dispatcher by `VendorReaders`,
 which adds it only if no other host in the process did (`VendorReaders.cs:17`).
 
-### Where pwiz-sharp comes from
+### Where pwiz comes from
 
-pwiz-sharp has no package feed, so Glimpse references a source checkout. [`Pwiz.props`](../Pwiz.props) finds it:
-`-p:PwizSharpDir=...`, else the `PWIZ_SHARP_DIR` environment variable, else the sibling checkout
-`..\..\ProteoWizard\pwiz\pwiz-sharp`. `Glimpse.Pwiz` stops the build with a clear error when there is none
-(`Glimpse.Pwiz.csproj`, target `RequirePwizSharp`).
+pwiz's .NET readers have no package feed, so Glimpse references a source checkout of ProteoWizard/pwiz master.
+[`Pwiz.props`](../Pwiz.props) finds its root: `-p:PwizDir=...`, else the `PWIZ_DIR` environment variable, else a
+`Pwiz.local.props` beside it (not checked in), else the sibling checkout `..\..\ProteoWizard\pwiz`. `Glimpse.Pwiz` stops the build with a clear error when there is none
+(`Glimpse.Pwiz.csproj`, target `RequirePwiz`).
 
 `GlimpseReaders` selects where the readers come from:
 
-- `Bundled` (the default, today): `Glimpse.Pwiz` project-references pwiz-sharp's `MsData` and `Vendor/Thermo`
-  projects, and the tool zip carries them.
-- `Skyline` (future): once Skyline ships on .NET 10 with pwiz-sharp and every vendor reader, reference the same
+- `Bundled` (the default, today): `Glimpse.Pwiz` project-references pwiz's `pwiz/data/msdata` and
+  `pwiz/data/vendor_readers/Thermo` projects, and the tool zip carries them.
+- `Skyline` (future): once Skyline ships on .NET 10 with these readers and every vendor reader, reference the same
   assemblies `Private=false` and load them from the running Skyline's folder. This is why the seam matters:
   the switch touches one project. The `Skyline` branch is not written yet; only the `Bundled` `ItemGroup`
   exists.
 
 ### The vendor license flag
 
-The Thermo SDK is license-gated. Without `IAgreeToVendorLicenses=true`, pwiz-sharp compiles the Thermo reader
+The Thermo SDK is license-gated. Without `IAgreeToVendorLicenses=true`, pwiz compiles the Thermo reader
 to a stub that recognizes a `.raw` and refuses to read it. [`Directory.Build.rsp`](../Directory.Build.rsp) passes
-`-p:IAgreeToVendorLicenses=true` to every build as a global property, so it reaches the pwiz-sharp projects.
+`-p:IAgreeToVendorLicenses=true` to every build as a global property, so it reaches the pwiz projects.
 It does not reach the restore that `dotnet build` and `dotnet test` run first, so CI sets the
 `IAgreeToVendorLicenses` environment variable as well (`ci.yml`, `release.yml`), and a fresh checkout needs
 one `dotnet restore Glimpse.sln`.
@@ -504,7 +504,8 @@ into the cache that must match a recorded size and SHA-256. A download goes to a
 resumes.
 
 - pwiz's small Thermo files (`BSA-FT-HCD.raw`, `BSA-FT-ETD.raw`, `small.RAW` and its mzML) come from GitHub at
-  the pinned commit `PwizCommit`, the same commit CI checks pwiz-sharp out at.
+  the pinned commit `PwizCommit`, the same commit CI checks pwiz out at (`small.RAW`, no longer on master, from
+  `SmallRawCommit`).
 - A 1.5 GB Stellar HeLa DIA mzML comes from Panorama (`MacCoss/DIA-Search-Test-Data`) through curl, which reads
   the user's netrc itself (`-n`). Its test, in `StellarDiaTests.cs`, carries
   `[Trait("Category", TestData.PanoramaData)]` and returns early when the file is unavailable. CI filters it out.
@@ -536,15 +537,14 @@ difference from Hardklor.exe belongs in `PwizEnvelopeModel`, never in the algori
 
 | Script or workflow | What it does |
 |---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | On a push or pull request to `main` (or run by hand), on `windows-latest`: checks out pwiz-sharp at the pinned commit, runs `coverage.ps1 -MinimumPercent 90 -Filter "Category!=PanoramaData"`, packages, launch-verifies, uploads `SkylineGlimpse.zip` |
+| [`ci.yml`](../.github/workflows/ci.yml) | On a push or pull request to `main` (or run by hand), on `windows-latest`: checks out pwiz at the pinned commit, runs `coverage.ps1 -MinimumPercent 90 -Filter "Category!=PanoramaData"`, packages, launch-verifies, uploads `SkylineGlimpse.zip` |
 | [`release.yml`](../.github/workflows/release.yml) | On a `v*` tag: checks the tag against both version sources, tests (`tests/Glimpse.Tests`, no coverage gate), packages, launch-verifies, then publishes a GitHub Release with the zip and `release-notes/RELEASE_NOTES_v{version}.md` as its body |
-| [`checkout-pwiz-sharp`](../.github/actions/checkout-pwiz-sharp/action.yml) | Sparse, blob-filtered checkout of pwiz-sharp at one pinned commit; exports `PWIZ_SHARP_DIR`. Shared by both workflows so a release builds what CI tested |
+| [`checkout-pwiz`](../.github/actions/checkout-pwiz/action.yml) | Sparse, blob-filtered checkout of pwiz master at one pinned commit; exports `PWIZ_DIR`. Shared by both workflows so a release builds what CI tested |
 | [`build/package-and-verify.ps1`](../build/package-and-verify.ps1) | The local ship gate: version check, `dotnet test Glimpse.sln` (the Panorama test included), package, launch-verify |
 | [`build/package.proj`](../build/package.proj) | `dotnet publish` of the app, framework-dependent, win-x64, zipped with its `tool-inf` into `publish/SkylineGlimpse.zip` |
 | [`build/verify-tool.ps1`](../build/verify-tool.ps1) | Extracts the zip, checks the manifest, the logo (exactly one image in `tool-inf`) and the Thermo DLLs are there, starts the exe with a dummy connection, and fails on any `UNHANDLED` line in the log or no `MainWindow loaded` within 60 s |
 
-CI and release test `tests/Glimpse.Tests`, not `Glimpse.sln`: the solution lists the pwiz-sharp projects at the
-sibling path, which does not exist on the runner.
+CI and release test `tests/Glimpse.Tests`, the project `Glimpse.sln` runs too.
 
 The Skyline manifest is `src/Glimpse.App/tool-inf`: `info.properties` (name, version, identifier, description),
 `SkylineGlimpse.properties` (menu title *Glimpse...*, `Command=SkylineGlimpse.exe`,

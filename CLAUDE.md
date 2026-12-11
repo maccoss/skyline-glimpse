@@ -58,7 +58,7 @@ Notes follow `release-notes/README.md`: append to `RELEASE_NOTES_next.md` as cha
   kills each meaningful survivor or note why it is equivalent (cannot change behavior).
 - Assert literal expected values, never the code's own constants (comparing an array with itself
   proves nothing - mutation testing found exactly that once).
-- CI (`.github/workflows/ci.yml`) pins pwiz-sharp in `.github/actions/checkout-pwiz-sharp`. Bump that
+- CI (`.github/workflows/ci.yml`) pins pwiz (ProteoWizard master) in `.github/actions/checkout-pwiz`. Bump that
   commit deliberately, to the one you tested against locally, and `PwizCommit` in `TestData.cs` with it.
 - The Hardklor port (`src/Glimpse.Features/Hardklor`) must keep `HardklorTests.DecidesExactlyAsHardklorExe`
   passing: with Hardklor's own isotope spacing it finds exactly Hardklor.exe's envelopes. Differences from

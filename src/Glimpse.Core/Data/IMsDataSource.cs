@@ -2,7 +2,7 @@ namespace Glimpse.Core.Data;
 
 /// <summary>
 /// One opened mass spectrometry data file. This is the reader seam: only Glimpse.Pwiz implements it,
-/// so moving from bundled pwiz-sharp to Skyline's own installed readers touches nothing else.
+/// so moving from bundled pwiz readers to Skyline's own installed readers touches nothing else.
 /// </summary>
 /// <remarks>
 /// Implementations need not be thread-safe. Callers that read from more than one thread open more than

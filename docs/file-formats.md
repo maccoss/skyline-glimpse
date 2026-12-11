@@ -41,9 +41,9 @@ from it. How Glimpse reaches Skyline is in [skyline-tool.md](skyline-tool.md); t
 
 ### Data files
 
-Glimpse reads data files with [pwiz-sharp](https://github.com/ProteoWizard/pwiz), the .NET port of
+Glimpse reads data files with [pwiz](https://github.com/ProteoWizard/pwiz), the .NET readers of
 ProteoWizard, and only `src/Glimpse.Pwiz` touches it. The build carries one vendor reader, Thermo's; the open
-formats come with pwiz-sharp.
+formats come with pwiz.
 
 | Format | Notes |
 |--------|-------|
