@@ -52,6 +52,12 @@ public sealed record MsmsFlagSettings
     /// </summary>
     public double MinCoElution { get; init; } = 0.8;
 
+    /// <summary>
+    /// DIA: a glycopeptide region is cut where its oxonium-ion signal falls to this fraction of the lower of the two
+    /// maxima around it (0.5: a valley at half height), so one region is one elution.
+    /// </summary>
+    public double RegionValleyFraction { get; init; } = 0.5;
+
     /// <summary>The Kronik linking of fragment peaks and flagged spectra (the m/z tolerance comes from the classification's).</summary>
     public KronikSettings FragmentLinking => new(0, FragmentGapTolerance, FragmentMinScans);
 
@@ -467,8 +473,7 @@ public static class MsmsClassifier
 
             // The spectra with enough of the cluster's ions together.
             var flagged = new List<int>();
-            var apex = -1;
-            double apexIntensity = 0;
+            var signal = new List<double>();
             for (var k = 0; k < scans.Length; k++)
             {
                 var present = new List<List<int>>();
@@ -484,8 +489,7 @@ public static class MsmsClassifier
                 if (DistinctIons(present) < required)
                     continue;
                 flagged.Add(k);
-                if (sum > apexIntensity)
-                    (apex, apexIntensity) = (k, sum);
+                signal.Add(sum);
             }
             if (flagged.Count < settings.FragmentMinScans)
                 continue;
@@ -495,9 +499,52 @@ public static class MsmsClassifier
                 if (glyco.TryGetValue(scans[k], out var call))
                     glyco[scans[k]] = call with { IsLikely = true };
             }
-            yield return new MsmsRegion(MsmsRegionKind.Glyco, scans[flagged[0]], scans[flagged[^1]], scans[apex], flagged.Count, double.NaN, 0,
-                apexIntensity);
+            // One region for each elution: oxonium ions that persist through many glycopeptides in a row (an enriched
+            // sample) link into one cluster minutes long, which is several glycopeptides, not one.
+            foreach (var (from, to) in SplitAtValleys(signal, settings.FragmentMinScans, settings.RegionValleyFraction))
+            {
+                var apex = from;
+                for (var i = from + 1; i <= to; i++)
+                {
+                    if (signal[i] > signal[apex])
+                        apex = i;
+                }
+                yield return new MsmsRegion(MsmsRegionKind.Glyco, scans[flagged[from]], scans[flagged[to]], scans[flagged[apex]], to - from + 1,
+                    double.NaN, 0, signal[apex]);
+            }
         }
+    }
+
+    /// <summary>
+    /// A profile cut into its peaks: at each lowest point between two maxima that is at most
+    /// <paramref name="valleyFraction"/> of the lower one, the valley starting the later peak. No cut leaves a peak
+    /// of fewer than <paramref name="minLength"/> points.
+    /// </summary>
+    /// <returns>Each peak's first and last index, in order; the whole profile when it has no such valley.</returns>
+    internal static List<(int From, int To)> SplitAtValleys(IReadOnlyList<double> signal, int minLength, double valleyFraction)
+    {
+        var parts = new List<(int, int)>();
+        var start = 0;
+        var top = 0;      // the highest point since the start
+        var valley = 0;   // the lowest point since the top
+        for (var i = 1; i < signal.Count; i++)
+        {
+            if (signal[i] < signal[valley])
+                valley = i;
+            if (valley > top && signal[valley] <= valleyFraction * Math.Min(signal[top], signal[i])
+                && valley - start >= minLength && signal.Count - valley >= minLength)
+            {
+                parts.Add((start, valley - 1));
+                (start, top, valley) = (valley, i, i);
+            }
+            else if (signal[i] >= signal[top])
+            {
+                (top, valley) = (i, i);
+            }
+        }
+        if (signal.Count > 0)
+            parts.Add((start, signal.Count - 1));
+        return parts;
     }
 
     /// <summary>

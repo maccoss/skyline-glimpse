@@ -458,6 +458,55 @@ public sealed class MsmsFlagTests
         Assert.Equal((6, 7), (flags.Regions[1].FirstScan, flags.Regions[1].LastScan));
     }
 
+    [Fact]
+    public void ARegionIsCutAtAValleyBetweenTwoElutions()
+    {
+        // Five ions with one profile: two elutions (apexes 300 and 400) with a valley of 120 between, under half of 300.
+        var two = new double[] { 100, 300, 120, 400, 150 };
+        var (peaks, headers) = Profiles(new[] { I126, I138, I144, I204, IHex }.Select(mz => (mz, two)).ToArray());
+        var flags = MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, Ppm15);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, flags.GlycoScans.OrderBy(s => s));
+        Assert.Equal(new[] { (0, 1, 1, 2, 1500.0), (2, 4, 3, 3, 2000.0) },
+            flags.Regions.Select(r => (r.FirstScan, r.LastScan, r.ApexScan, r.Spectra, r.ApexIntensity)));
+        // A valley above half the lower apex is one elution; so is any valley when the fraction is 0.
+        var one = new double[] { 100, 300, 160, 400, 150 };
+        var (p1, h1) = Profiles(new[] { I126, I138, I144, I204, IHex }.Select(mz => (mz, one)).ToArray());
+        var whole = Assert.Single(MsmsClassifier.Classify(p1, h1, MsmsFlagSettings.Default, Ppm15).Regions);
+        Assert.Equal((0, 4, 3, 5, 2000.0), (whole.FirstScan, whole.LastScan, whole.ApexScan, whole.Spectra, whole.ApexIntensity));
+        Assert.Single(MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default with { RegionValleyFraction = 0 }, Ppm15).Regions);
+    }
+
+    [Fact]
+    public void SplitAtValleysCutsAtTheLowestPointBetweenTwoMaxima()
+    {
+        static (int, int)[] Split(int minLength, double fraction, params double[] signal) =>
+            MsmsClassifier.SplitAtValleys(signal, minLength, fraction).ToArray();
+        Assert.Empty(Split(2, 0.5));
+        Assert.Equal(new[] { (0, 0) }, Split(2, 0.5, 7));
+        Assert.Equal(new[] { (0, 4) }, Split(2, 0.5, 1, 2, 3, 2, 1));                       // one peak
+        Assert.Equal(new[] { (0, 2), (3, 6) }, Split(2, 0.5, 2, 10, 6, 5, 8, 10, 3));       // the valley (5) starts the later peak
+        Assert.Equal(new[] { (0, 6) }, Split(2, 0.5, 2, 10, 6, 5.1, 8, 10, 3));             // above half of 10
+        Assert.Equal(new[] { (0, 2), (3, 6) }, Split(2, 0.5, 2, 10, 6, 4, 8, 20, 3));       // half of the lower maximum (10), cut when 8 is reached
+        Assert.Equal(new[] { (0, 6) }, Split(2, 0.5, 2, 20, 6, 4.1, 8, 3, 2));              // the later maximum is 8: 4.1 is over half
+        Assert.Equal(new[] { (0, 1), (2, 3), (4, 5) }, Split(2, 0.5, 10, 9, 1, 10, 1, 10)); // three peaks
+        // No peak shorter than the minimum: the valley at 1 would leave one point before it, that at 3 one after.
+        Assert.Equal(new[] { (0, 3) }, Split(2, 0.5, 10, 1, 10, 9));
+        Assert.Equal(new[] { (0, 3) }, Split(2, 0.5, 9, 10, 10, 1));
+        Assert.Equal(new[] { (0, 2), (3, 4) }, Split(2, 0.5, 9, 10, 9, 1, 10));
+        Assert.Equal(new[] { (0, 0), (1, 2) }, Split(1, 0.5, 10, 1, 10));
+        Assert.Equal(new[] { (0, 1), (2, 3) }, Split(2, 0.5, 10, 9, 1, 10));
+        // Of two equal lowest points the first starts the later peak.
+        Assert.Equal(new[] { (0, 0), (1, 3) }, Split(1, 0.5, 10, 1, 1, 10));
+        // The minimum length is counted from the peak's own start, not the profile's: the valley at 5 is 2 past the cut at 3.
+        Assert.Equal(new[] { (0, 2), (3, 8) }, Split(3, 0.5, 10, 9, 8, 1, 10, 1, 10, 9, 9));
+        // A maximum equal to the last starts the valley search again: 4 (too near the start) no longer hides 4.5.
+        Assert.Equal(new[] { (0, 2), (3, 4) }, Split(2, 0.5, 10, 4, 10, 4.5, 10));
+        // A flat profile has no valley, nor a falling or a rising one.
+        Assert.Equal(new[] { (0, 3) }, Split(1, 0.5, 5, 5, 5, 5));
+        Assert.Equal(new[] { (0, 3) }, Split(1, 0.5, 8, 4, 2, 1));
+        Assert.Equal(new[] { (0, 3) }, Split(1, 0.5, 1, 2, 4, 8));
+    }
+
     /// <summary>One window's spectra 0..n-1, each with the given ions at the given intensities (0: absent) and a peptide's fragment at 900.</summary>
     private static (MsmsPeaks Peaks, ScanHeader[] Headers) Profiles(params (double Mz, double[] Intensity)[] ions)
     {

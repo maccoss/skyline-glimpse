@@ -348,8 +348,7 @@ A peptide listed under several proteins is one trace in *Per peptide* and *Summe
 In *Per protein* each protein keeps its own copy, so each protein's trace is whole. Within any trace, copies of
 the same precursor (modified sequence, charge, label type) count once.
 
-The mode follows the selection until a mode is picked: a selection of up to 100 peptides gets *Per peptide*,
-a larger one *Summed*.
+Until a mode is picked, a selection of any size gets *Per peptide*.
 
 ### Combining precursors
 
@@ -567,15 +566,16 @@ shows its first label followed by `*`; with *Duplicates* on it shows every disti
 | Peak | Color |
 | ---- | ----- |
 | matched by one precursor | its peptide's color |
-| matched by more than one precursor (none focused; a peptide's 2+ and 3+ count as two) | magenta (#c800c8) |
-| matched, while another peptide is focused | its color (or magenta) 70% of the way to white |
+| matched by more than one precursor (none focused; a peptide's 2+ and 3+ count as two) | navy (#26348a) |
+| matched, while another peptide is focused | its color (or navy) 70% of the way to white |
 | unassigned | grey (#9a9a9a) |
 | peptide-like envelope no document peptide explains | black (see [`feature-finding.md`](feature-finding.md)) |
 
-Peptide colors come from an 18-color palette: Tableau 20 without its two greys, so no peptide is drawn grey or
-black. A selection of up to 18 peptides takes the palette in selection order, so its peptides never share a
-color. Other peptides take the palette entry given by the FNV-1a hash of `protein name/modified sequence`
-modulo 18, which does not change from run to run.
+Peptide colors come from a 16-color palette: Tableau 10 without its grey and its pink, then eight darker hues.
+No peptide is drawn grey or black, nor pink or magenta (the color of a glycopeptide's oxonium and glycan Y ions),
+nor a pale tint, so a label in its color reads on white. A selection of up to 16 peptides takes the palette in
+selection order, so its peptides never share a color. Other peptides take the palette entry given by the FNV-1a
+hash of `protein name/modified sequence` modulo 16, which does not change from run to run.
 
 ### Legend
 

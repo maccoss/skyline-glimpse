@@ -557,8 +557,13 @@ ions are clustered by co-elution, from the fragment features Kronik found (Secti
    found in the cluster.
 4. The spectra where enough of the cluster's ions are present together are likely glycopeptides, when there are
    at least `FragmentMinScans` of them (2). They make a **glycopeptide region**: its first and last spectra, its
-   apex (the most ion signal) and its count (`:498`). The cluster's features are used up; a seed that fails uses
+   apex (the most ion signal) and its count. The cluster's features are used up; a seed that fails uses
    up nothing.
+5. **One region for each elution** (`SplitAtValleys`). In an enriched sample one window's oxonium ions persist
+   through many glycopeptides in a row, and link into one cluster minutes long. So the cluster's summed ion signal
+   over its flagged spectra is cut at each lowest point between two maxima that is at most half the lower one
+   (`RegionValleyFraction`, 0.5), the valley starting the later region; no cut leaves a region of fewer than
+   `FragmentMinScans` spectra. Every flagged spectrum stays flagged: only the regions change.
 
 On that HeLa run, linking spectra that each had enough persistent ions flagged 84,860 spectra; co-elution
 flags 497 in 62 regions. Its MS/MS scans run from 200 to 1500 m/z, so 5 of the 11 ions inside them are needed;
@@ -605,8 +610,10 @@ Of a spectrum's losses, a flagged one is shown before a stronger one that is not
 
 `MsmsFlags.Regions` (`MsmsClassifier.cs:246`) lists every region of both kinds by first spectrum, a glycopeptide
 before a loss that starts in the same one. The chromatogram shades each region from its first spectrum's
-retention time to its last (`MainWindow.Msms.cs:180-191`), when the scan filter accepts its apex, and draws the
-flagged spectra over it. A DDA run has no regions: its spectra are judged alone.
+retention time to its last (`MainWindow.Msms.cs`, `AddFlagTraces`), when the scan filter accepts its apex, and draws the
+flagged spectra over it. While the TIC or another run trace is drawn, the flagged spectra have their own
+intensity axis on the right (the outer one when the XICs have theirs): an oxonium-ion sum is a
+hundred-thousandth of an MS1 TIC. A DDA run has no regions: its spectra are judged alone.
 
 ### 8.7 Glycan Y ions
 

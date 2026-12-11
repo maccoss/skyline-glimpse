@@ -389,6 +389,14 @@ public class PeakLabelTests
         Assert.Equal("VYAMC[+57]QIK 2+/LMSPTGGR 2+",
             PeakLabels.ForPeak(new[] { Isotope(a, "M"), Isotope(b, "M+1"), Isotope(b, "M"), Isotope(a, "M") }, 1, all: true));
 
+        // A flag's mark on a peak a peptide's fragment also matches.
+        Assert.Equal("b6 / -H3PO4 2+", PeakLabels.WithMark("b6", "-H3PO4 2+"));
+        Assert.Equal("-H3PO4 2+", PeakLabels.WithMark(null, "-H3PO4 2+"));
+        Assert.Equal("HexNAc", PeakLabels.WithMark("", "HexNAc"));
+        Assert.Equal("b6 / HexNAc / pep 1+", PeakLabels.WithMark("b6 / HexNAc", "pep 1+"));
+        Assert.Equal("b6 / HexNAc", PeakLabels.WithMark("b6 / HexNAc", "HexNAc"));   // named once
+        Assert.Equal("HexNAc-Hex / HexNAc", PeakLabels.WithMark("HexNAc-Hex", "HexNAc"));   // a longer name is another ion
+
         // MS2 keeps every label.
         Assert.Equal("M+1/M+2", PeakLabels.ForPeak(new[] { Isotope(a, "M+1"), Isotope(b, "M+2") }, 2, all: true));
         Assert.Equal("M+1*", PeakLabels.ForPeak(new[] { Isotope(a, "M+1"), Isotope(b, "M+2") }, 2, all: false));

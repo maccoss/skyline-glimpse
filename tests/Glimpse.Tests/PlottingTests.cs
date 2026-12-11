@@ -25,6 +25,11 @@ public class PlottingTests
         };
         Assert.Equal(new[] { 0, 2, 6 }, StickPlottable.PlaceLabels(boxes, bounds));
         Assert.Empty(StickPlottable.PlaceLabels(Array.Empty<SKRect>(), bounds));
+        // The order labels are offered in: priority peaks first, then the most intense, ties in m/z order.
+        var intensity = new double[] { 5, 9, 9, 1, 7 };
+        Assert.Equal(new[] { 1, 2, 4, 0, 3 }, StickPlottable.LabelOrder(new[] { 4, 3, 2, 1, 0 }, intensity, null));
+        Assert.Equal(new[] { 4, 3, 1, 2, 0 }, StickPlottable.LabelOrder(new[] { 0, 1, 2, 3, 4 }, intensity, new[] { false, false, false, true, true }));
+        Assert.Equal(new[] { 2, 0 }, StickPlottable.LabelOrder(new[] { 0, 2 }, intensity, new bool[5]));
     }
 
     [Fact]
@@ -121,17 +126,18 @@ public class PlottingTests
         Assert.Equal(0, Chroma(unassigned));                               // the grey of unassigned peaks
 
         var colors = PeptideColors.All.Append(PeptideColors.Shared).ToList();
-        Assert.Equal(19, colors.Count);
+        Assert.Equal(17, colors.Count);
         foreach (var c in colors)
         {
             Assert.True(Chroma(c) >= 35, $"{c} too grey (chroma {Chroma(c)})");
-            Assert.InRange(Lightness(c), 0.2, 0.95);                        // not black, not white
+            Assert.InRange(Lightness(c), 0.2, 0.6);                         // not black, and dark enough to read as a label
+            Assert.False(Hue(c) is > 285 and < 345, $"{c} is pink or magenta, the glycan ions' color");
             var dimmed = PeptideColors.Dimmed(c);
             Assert.True(Lightness(dimmed) >= 0.75, $"{dimmed} dimmed too dark");   // well above the unassigned grey (0.60)
             var turn = Math.Abs(Hue(c) - Hue(dimmed));
             Assert.True(Math.Min(turn, 360 - turn) <= 10, $"{c} dimmed to {dimmed} changed hue");   // the same hue, paler
         }
-        Assert.Equal(ScottPlot.Color.FromHex("#c800c8"), PeptideColors.Shared);
+        Assert.Equal(ScottPlot.Color.FromHex("#26348a"), PeptideColors.Shared);
         Assert.Equal(new ScottPlot.Color(188, 214, 232), PeptideColors.Dimmed(ScottPlot.Color.FromHex("#1f77b4")));   // 70% toward white
     }
 
@@ -234,7 +240,8 @@ public class FigureStyleTests
         Assert.Equal(2.5f, FigureStyle.XicWidth(20));
         Assert.Equal(1.5f, FigureStyle.XicWidth(21));
         Assert.Equal(1.5f, FigureStyle.XicWidth(200));
-        Assert.Equal(1f, FigureStyle.XicWidth(201));
+        Assert.Equal(1.5f, FigureStyle.XicWidth(201));
+        Assert.Equal(1.5f, FigureStyle.XicWidth(60_000));
         Assert.IsType<ScottPlot.Colormaps.Viridis>(FigureStyle.HeatmapColormap(intensity: true));
         Assert.IsType<ScottPlot.Colormaps.Turbo>(FigureStyle.HeatmapColormap(intensity: false));
         Assert.Equal(2f, FigureStyle.TraceWidth);

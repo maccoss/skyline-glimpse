@@ -222,10 +222,13 @@ public partial class MainWindow
         var values = ions ? s.Intensity.Select(v => IntensityConversion.Convert(v, h, IntensityUnits.Ions, calibration)).ToArray() : s.Intensity;
         _sticks = new StickPlottable(s.Mz, values);
         var unassigned = UnassignedPeptideLike(s);
+        // A peptide's fragment, an oxonium ion, a glycan Y ion or a loss keeps its label over an unexplained envelope's.
+        bool[]? priority = null;
         if (_annotation is { } a && (a.Precursors.Count > 0 || unassigned.Count > 0))
         {
             var colors = new Color?[s.Mz.Length];
             var labels = ShowLabelsCheck.IsChecked == true ? new string?[s.Mz.Length] : null;
+            priority = new bool[s.Mz.Length];
             var duplicates = DuplicatesCheck.IsChecked == true;
             var showMz = ShowMzCheck.IsChecked == true;
             for (var i = 0; i < s.Mz.Length; i++)
@@ -243,7 +246,10 @@ public partial class MainWindow
                 colors[i] = owners.Count > 1 && _focused is null ? PeptideColors.Shared : PeptideColor(shown[0].Owner.Precursor.Peptide);
                 // In MS1 only a precursor's monoisotopic peak is labeled; its other isotopes are colored only.
                 if (labels is not null && PeakLabels.ForPeak(shown, h.MsLevel, duplicates) is { } text)
+                {
                     labels[i] = showMz ? $"{text} {s.Mz[i]:0.000}" : text;
+                    priority[i] = true;
+                }
             }
             // Peptide-like envelopes no document peptide explains: their peaks a peptide does not already color,
             // and a label at the base peak (monoisotopic m/z, then charge).
@@ -259,23 +265,35 @@ public partial class MainWindow
             _sticks.PeakColors = colors;
             _sticks.PeakLabels = labels;
         }
-        // Oxonium ions, glycan Y ions and the H3PO4 loss of a flagged spectrum, where no peptide already colors the peak.
+        // Oxonium ions, glycan Y ions and the H3PO4 loss of a flagged spectrum. A peak a document peptide's fragment
+        // also matches keeps the peptide's color, and its label names both ("b6 / -H3PO4 2+"); a peak of an envelope
+        // no peptide explains takes the mark's color and label.
         var glycanY = GlycanYLadders(s);
         if (MsmsMarks(s, glycanY) is { Count: > 0 } marks)
         {
             var colors = _sticks.PeakColors ?? new Color?[s.Mz.Length];
             var labels = _sticks.PeakLabels ?? (ShowLabelsCheck.IsChecked == true ? new string?[s.Mz.Length] : null);
+            var marked = new HashSet<int>();
+            priority ??= new bool[s.Mz.Length];
             foreach (var (peak, text, color) in marks)
             {
-                if (colors[peak] is not null)
-                    continue;
-                colors[peak] = color;
-                if (labels is not null && _focused is null)
-                    labels[peak] = text;
+                var ofPeptide = _annotation?.ByPeak[peak] is { Count: > 0 };
+                priority[peak] = true;
+                if (!ofPeptide && marked.Add(peak))
+                {
+                    colors[peak] = color;
+                    if (labels is not null && _focused is null)
+                        labels[peak] = text;
+                }
+                else if (labels is not null && _focused is null)
+                {
+                    labels[peak] = PeakLabels.WithMark(labels[peak], text);
+                }
             }
             _sticks.PeakColors = colors;
             _sticks.PeakLabels = labels;
         }
+        _sticks.PriorityLabels = priority;
         plot.Add.Plottable(_sticks);
         plot.Axes.Left.Label.Text = ions ? "Ions" : "Intensity";
         if (keepZoom)

@@ -211,7 +211,7 @@ public sealed class SettingsTests : IDisposable
         FigureStyle.Current = FigureSettings.Default with { TraceWidth = 3, XicWidth = 5, TickLabelFontSize = 20, StickWidth = 2, ScaleWithPlotSize = false };
         Assert.Equal(3f, FigureStyle.TraceWidth);
         Assert.Equal(20f, FigureStyle.TickLabelFontSize);
-        Assert.Equal(new[] { 5f, 5f, 3f, 3f, 2f }, new[] { 1, 20, 21, 200, 201 }.Select(FigureStyle.XicWidth));
+        Assert.Equal(new[] { 5f, 5f, 3f, 3f, 3f }, new[] { 1, 20, 21, 200, 201 }.Select(FigureStyle.XicWidth));
         Assert.Equal(2f, new StickPlottable(new[] { 100.0 }, new[] { 1.0 }).StickWidth);
         // Not growing with the plot: always 1.
         Assert.Equal(1.0, FigureStyle.SizeScale(2000, 800));

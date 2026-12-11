@@ -81,7 +81,7 @@ This page shows what Glimpse does. How it does it is in [`docs/`](docs/):
 *Fibrinogen gamma's 36 peptides selected in Skyline: their MS2 fragment XICs (right axis) over the
 whole-run MS1 TIC. Clicking a trace at 11.46 min opened that DIA scan: six document peptides share
 the 3 m/z window, and TNLLQVC[+57]ER's b and y ions explain 15% of its signal. Peaks marked `*` match more than
-one ion; they are magenta when no peptide is focused and the ions belong to more than one precursor. No peptide is drawn black or grey: grey peaks are
+one ion; they are navy when no peptide is focused and the ions belong to more than one precursor. No peptide is drawn black or grey: grey peaks are
 unassigned, black ones peptide-like envelopes no document peptide explains.*
 
 ![XICs of every peptide in the document across the whole run](docs/images/xic-every-peptide.png)
@@ -184,7 +184,9 @@ and the persistence rules.
 
 The **Glyco** and **-H3PO4** checkboxes on the Chromatogram tab shade each DIA region and draw a point for each
 flagged spectrum, at its oxonium-ion signal or its loss peak; in DIA they show how many regions and spectra
-were found. *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step through the flagged spectra. A
+were found. Beside the TIC or another run trace the points have their own axis on the right, as that signal is a
+hundred-thousandth of an MS1 TIC. A glycopeptide region is one elution: where oxonium ions persist through
+several glycopeptides in a row, the region is cut at each valley at half height. *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step through the flagged spectra. A
 flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
 
 While **Glyco** is checked, a spectrum with oxonium ions also labels its **glycan Y ions**, the ions Orion scores:

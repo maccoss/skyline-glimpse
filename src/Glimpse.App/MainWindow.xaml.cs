@@ -109,6 +109,7 @@ public partial class MainWindow : Window
     {
         FigureStyle.Current = _glimpseSettings.Figures;
         StylePlot(ChromPlot.Plot, "Retention time (min)", ChromPlot.Plot.Axes.Left.Label.Text);
+        StyleFlagAxis();
         StylePlot(HeatPlot.Plot, "Retention time (min)", HeatPlot.Plot.Axes.Left.Label.Text);
         StylePlot(SpectrumPlot.Plot, "m/z", SpectrumPlot.Plot.Axes.Left.Label.Text);
         StylePlot(ChargePlot.Plot, "Charge state", ChargePlot.Plot.Axes.Left.Label.Text);

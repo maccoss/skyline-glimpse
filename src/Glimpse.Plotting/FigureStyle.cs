@@ -31,11 +31,10 @@ public static class FigureStyle
     public static float PeakLabelFontSize => Current.PeakLabelFontSize;
 
     /// <summary>
-    /// XIC line width: the setting for a few traces, three fifths of it past 20 traces and two fifths past
-    /// 200, where hundreds overlap and density is the point (2.5, 1.5 and 1 with the defaults).
+    /// XIC line width: the setting for a few traces, three fifths of it past 20 traces, however many (2.5 and
+    /// 1.5 with the defaults). Thinner still, as it once was past 200, a trace among thousands was too faint to see.
     /// </summary>
-    public static float XicWidth(int traceCount) =>
-        traceCount > 200 ? Current.XicWidth * 2 / 5 : traceCount > 20 ? Current.XicWidth * 3 / 5 : Current.XicWidth;
+    public static float XicWidth(int traceCount) => traceCount > 20 ? Current.XicWidth * 3 / 5 : Current.XicWidth;
 
     /// <summary>
     /// A heatmap's color scale. Peptide counts and assigned fractions use Turbo, the high-contrast map
