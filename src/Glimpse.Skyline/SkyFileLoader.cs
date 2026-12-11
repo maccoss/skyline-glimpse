@@ -59,6 +59,7 @@ public static class SkyFileLoader
             <column name="FragmentIon" />
             <column name="ProductCharge" />
             <column name="ProductMz" />
+            <column name="Precursor.Peptide.MoleculeName" />
           </view>
           <view name="Glimpse Peaks" rowsource="pwiz.Skyline.Model.Databinding.Entities.Precursor" sublist="Results!*">
             <column name="Peptide.Protein.Name" />
@@ -73,6 +74,7 @@ public static class SkyFileLoader
             <column name="Results!*.Value.DetectionQValue" />
             <column name="Results!*.Value.LibraryDotProduct" />
             <column name="Results!*.Value.IsotopeDotProduct" />
+            <column name="Peptide.MoleculeName" />
           </view>
         </views>
         """;

@@ -68,8 +68,17 @@ public static class SkylineDocumentLoader
         {
             var clock = Stopwatch.StartNew();
             Export(skyline, new ReportDefinition { Name = "Glimpse Transitions", Select = DocumentModelBuilder.TransitionColumns, DataSource = "document_grid", PivotReplicate = false }, path);
+            var report = ReadReport(path);
+            if (DocumentModelBuilder.NeedsMoleculeNames(report))
+            {
+                // Targets that are not peptides: only their names tell them apart, so ask again with those.
+                log?.Invoke("The document has targets that are not peptides: exporting the transition report again with their names");
+                TryDelete(path);
+                Export(skyline, new ReportDefinition { Name = "Glimpse Transitions", Select = DocumentModelBuilder.MoleculeTransitionColumns, DataSource = "document_grid", PivotReplicate = false }, path);
+                report = ReadReport(path);
+            }
             var exported = clock.Elapsed.TotalSeconds;
-            var model = DocumentModelBuilder.Build(documentPath, ReadReport(path), null).WithResultFiles(files);
+            var model = DocumentModelBuilder.Build(documentPath, report, null).WithResultFiles(files);
             log?.Invoke($"Transition report exported in {exported:0.0} s, read in {clock.Elapsed.TotalSeconds - exported:0.0} s");
             return model;
         }
@@ -95,7 +104,7 @@ public static class SkylineDocumentLoader
             Export(skyline, new ReportDefinition
             {
                 Name = "Glimpse Peaks",
-                Select = DocumentModelBuilder.PeakColumns,
+                Select = model.Peptides.Any(p => p.IsMolecule) ? DocumentModelBuilder.MoleculePeakColumns : DocumentModelBuilder.PeakColumns,
                 DataSource = "document_grid", PivotReplicate = false,
                 Filter = new[] { new ReportFilter { Column = "ReplicateName", Op = "equals", Value = file.ReplicateName } },
             }, path);
