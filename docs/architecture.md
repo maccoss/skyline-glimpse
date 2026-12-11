@@ -568,6 +568,6 @@ Briefly; the rules themselves are in [CLAUDE.md](../CLAUDE.md#rules).
 - **Vendored code.** `external/SkylineTool` is copied verbatim from pwiz and never edited.
 - **Ported code** names its origin in a comment: the Hardklor port (`HardklorFinder.cs`,
   `HardklorModelLibrary.cs`), `SkylineAppRunner` and `StandaloneShortcut` (from Skyline-PRISM), `ParquetReport`
-  (Skyline-PRISM's `ParquetColumnIo`), `OxoniumIons` (GlyCounter).
+  (Skyline-PRISM's `ParquetColumnIo`), `OxoniumIons` (GlyCounter), `GlycanYIons` (Orion).
 - **Tests.** Every logic change comes with a test that fails without it, asserting literal values; mutation
   testing checks the tests can tell a wrong answer.

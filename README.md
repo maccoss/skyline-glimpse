@@ -187,6 +187,14 @@ flagged spectrum, at its oxonium-ion signal or its loss peak; in DIA they show h
 were found. *Glyco MS/MS* and *-H3PO4 MS/MS* in Scans make the arrow keys step through the flagged spectra. A
 flagged spectrum labels its oxonium ions and loss peak, and its title says why it was flagged.
 
+While **Glyco** is checked, a spectrum with oxonium ions also labels its **glycan Y ions**, the ions Orion scores:
+the intact peptide alone (`pep`) and with the first sugars of its glycan (HexNAc, HexNAc2, HexNAc2-Hex1-3, the
+core fucose, and HexNAc-Hex for O-glycans), at 1+ to 3+. This is for likely glycopeptides, and in DDA for any
+spectrum with oxonium ions. For a document peptide in the spectrum with a glycosylation site, at least 2 ions
+with a sugar must match, one of them peptide + HexNAc. With none, the peptide's mass is found from the ladder itself: an
+intense peak taken as peptide + HexNAc with at least 4 of the ions at one charge (not at ion-trap resolution),
+and the title gives that mass.
+
 ### Charge states
 
 *In detail: [Feature finding](docs/feature-finding.md).*
