@@ -228,7 +228,7 @@ public partial class MainWindow
         if (GlycoCheck.IsChecked != true || _run?.MsmsFlags is not { } flags || s.Header.MsLevel < 2 || s.Header.Polarity == Polarity.Negative
             || !flags.Glyco.TryGetValue(s.Header.Index, out var call) || !(call.IsLikely || call.JudgedAlone))
             return Array.Empty<GlycanYLadder>();
-        var peptides = _annotation?.Precursors.Select(a => (a.Precursor.ModifiedSequence, a.Precursor.Charge)) ?? Array.Empty<(string, int)>();
+        var peptides = _annotation?.Precursors.Where(a => !a.Precursor.Peptide.IsMolecule).Select(a => (a.Precursor.ModifiedSequence, a.Precursor.Charge)) ?? Array.Empty<(string, int)>();
         return GlycanYIons.Annotate(s.Mz, s.Intensity, flags.ToleranceFor(s.Header), peptides, s.Details.SelectedIonMz, s.Details.SelectedIonCharge);
     }
 

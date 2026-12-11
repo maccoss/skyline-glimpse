@@ -210,7 +210,8 @@ public static class SpectrumAnnotator
             return Ms1Isotopes.Document(precursor);
 
         var documentIons = precursor.Transitions.Where(t => !t.IsPrecursor).Select(Ms1Isotopes.ToIon).ToList();
-        if (options.Source == LabelSource.DocumentTransitions)
+        // A molecule has no sequence to fragment, even when its name happens to read as one.
+        if (options.Source == LabelSource.DocumentTransitions || precursor.Peptide.IsMolecule)
             return documentIons;
 
         var peptide = ModifiedSequence.TryParse(precursor.ModifiedSequence);

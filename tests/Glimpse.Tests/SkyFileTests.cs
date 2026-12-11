@@ -182,7 +182,9 @@ public sealed class SkyFileLoaderTests : IDisposable
         Assert.Equal(new[] { "Replicate", "Transition", "Precursor" },
             views.Select(v => ((string)v.Attribute("rowsource")!).Split('.').Last()));
         Assert.Equal(new[] { "Files!*", null, "Results!*" }, views.Select(v => (string?)v.Attribute("sublist")));
-        Assert.Equal(new[] { 3, 12, 12 }, views.Select(v => v.Elements("column").Count()));
+        Assert.Equal(new[] { 3, 13, 13 }, views.Select(v => v.Elements("column").Count()));
+        Assert.Equal(new[] { "Precursor.Peptide.MoleculeName", "Peptide.MoleculeName" },
+            views.Skip(1).Select(v => (string)v.Elements("column").Last().Attribute("name")!));
         var columns = views.SelectMany(v => v.Elements("column")).Select(c => (string)c.Attribute("name")!).ToList();
         Assert.DoesNotContain(columns, c => c.Contains("Locator", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("Precursor.Peptide.ModifiedSequence.MonoisotopicMasses", columns);

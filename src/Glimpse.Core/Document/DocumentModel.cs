@@ -171,6 +171,9 @@ public sealed class DocProtein
 
     public string Name { get; }
 
+    /// <summary>The name to show: a list Skyline holds without a name is still a row in the tree.</summary>
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) ? "(no name)" : Name;
+
     public string? Accession { get; }
 
     public string? Gene { get; }
@@ -184,8 +187,9 @@ public sealed class DocProtein
 
 public sealed class DocPeptide
 {
-    public DocPeptide(DocProtein protein, string sequence, string modifiedSequence, string? locator)
+    public DocPeptide(DocProtein protein, string sequence, string modifiedSequence, string? locator, bool isMolecule = false)
     {
+        IsMolecule = isMolecule;
         Protein = protein;
         Sequence = sequence;
         ModifiedSequence = modifiedSequence;
@@ -194,10 +198,19 @@ public sealed class DocPeptide
 
     public DocProtein Protein { get; }
 
-    /// <summary>Unmodified sequence.</summary>
+    /// <summary>
+    /// True for a target that is not a peptide: a small molecule, or a feature known only by its m/z. It
+    /// has no sequence, <see cref="ModifiedSequence"/> is its name, and only the transitions the document
+    /// gives it can be labeled.
+    /// </summary>
+    public bool IsMolecule { get; }
+
+    /// <summary>Unmodified sequence; empty for a molecule.</summary>
     public string Sequence { get; }
 
-    /// <summary>Modified sequence with monoisotopic mass deltas, e.g. PEPC[+57.021464]TIDE.</summary>
+    /// <summary>
+    /// Modified sequence with monoisotopic mass deltas, e.g. PEPC[+57.021464]TIDE; a molecule's name.
+    /// </summary>
     public string ModifiedSequence { get; }
 
     public string? Locator { get; }

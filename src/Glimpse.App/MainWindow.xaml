@@ -103,7 +103,7 @@
                             </Setter>
                         </Style>
                         <HierarchicalDataTemplate DataType="{x:Type doc:DocProtein}" ItemsSource="{Binding Peptides}">
-                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Accession}" />
+                            <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding Accession}" />
                         </HierarchicalDataTemplate>
                         <HierarchicalDataTemplate DataType="{x:Type doc:DocPeptide}" ItemsSource="{Binding Precursors}">
                             <TextBlock Text="{Binding ModifiedSequence}" />

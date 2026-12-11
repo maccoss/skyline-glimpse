@@ -38,6 +38,39 @@ public static class DocumentModelBuilder
         "DetectionQValue", "LibraryDotProduct", "IsotopeDotProduct",
     };
 
+    /// <summary>
+    /// <see cref="TransitionColumns"/> with the molecule name, for a document holding targets that are not
+    /// peptides (small molecules, or features known only by m/z). Skyline reports those with the sequence
+    /// "#N/A" and no modified sequence, so the name is all that tells two of them apart. Not asked for by
+    /// default on the live path: it costs Skyline about a third more time per row on a peptide document.
+    /// </summary>
+    public static readonly string[] MoleculeTransitionColumns = TransitionColumns.Append("MoleculeName").ToArray();
+
+    /// <summary><see cref="PeakColumns"/> with the molecule name (see <see cref="MoleculeTransitionColumns"/>).</summary>
+    public static readonly string[] MoleculePeakColumns = PeakColumns.Append("MoleculeName").ToArray();
+
+    /// <summary>What Skyline writes in a cell that has no value, such as a molecule's peptide sequence.</summary>
+    private const string NotAvailable = "#N/A";
+
+    /// <summary>
+    /// True when the transition report has targets that are not peptides but no MoleculeName column to
+    /// name them: ask again with <see cref="MoleculeTransitionColumns"/>.
+    /// </summary>
+    public static bool NeedsMoleculeNames(CsvTable transitions)
+    {
+        if (MoleculeColumn(transitions) >= 0)
+            return false;
+        int cSeq = transitions.Column("PeptideSequence", "Peptide Sequence"),
+            cPepMod = transitions.Column("PeptideModifiedSequenceMonoisotopicMasses", "Peptide Modified Sequence Monoisotopic Masses");
+        return transitions.Rows.Any(row => NullIfEmpty(CsvTable.Get(row, cPepMod)) is null && !IsSequence(CsvTable.Get(row, cSeq)));
+    }
+
+    private static int MoleculeColumn(CsvTable t) => t.Column("MoleculeName", "Molecule Name", "Molecule");
+
+    private static bool IsSequence(string text) => !string.IsNullOrWhiteSpace(text) && text != NotAvailable;
+
+    private static string? NameOrNull(string text) => IsSequence(text) ? text : null;
+
     public static DocumentModel Build(string? documentPath, CsvTable transitions, CsvTable? peaks)
     {
         var t = transitions;
@@ -55,7 +88,8 @@ public static class DocumentModelBuilder
             cPrecLoc = t.Column("PrecursorLocator", "Precursor Locator"),
             cIon = t.Column("FragmentIon", "Fragment Ion"),
             cIonZ = t.Column("ProductCharge", "Product Charge"),
-            cIonMz = t.Column("ProductMz", "Product Mz");
+            cIonMz = t.Column("ProductMz", "Product Mz"),
+            cMol = MoleculeColumn(t);
         if (cProt < 0 || cSeq < 0 || cZ < 0 || cMz < 0 || cIonMz < 0)
             throw new InvalidDataException("The transition report is missing required columns: " + string.Join(", ", t.Header));
 
@@ -78,12 +112,23 @@ public static class DocumentModelBuilder
             }
 
             var seq = CsvTable.Get(row, cSeq);
-            var pepMod = NullIfEmpty(CsvTable.Get(row, cPepMod)) ?? seq;
+            var pepMod = NullIfEmpty(CsvTable.Get(row, cPepMod));
+            // Not a peptide (a small molecule, or a feature known only by its m/z): Skyline gives it no
+            // sequence. It is shown under its own name; without one, under its precursor m/z, so that two
+            // of them in one list are not merged into a single target.
+            var isMolecule = pepMod is null && !IsSequence(seq);
+            if (isMolecule)
+            {
+                seq = "";
+                pepMod = NameOrNull(CsvTable.Get(row, cMol))
+                    ?? CsvTable.GetDouble(row, cMz).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            pepMod ??= seq;
             var pepLoc = NullIfEmpty(CsvTable.Get(row, cPepLoc)) ?? SkylineLocators.Peptide(protName, pepMod);
             var pepKey = pepLoc;
             if (!peptideByKey.TryGetValue(pepKey, out var peptide))
             {
-                peptide = new DocPeptide(protein, seq, pepMod, pepLoc);
+                peptide = new DocPeptide(protein, seq, pepMod, pepLoc, isMolecule);
                 peptideByKey.Add(pepKey, peptide);
                 protein.Peptides.Add(peptide);
             }
@@ -132,7 +177,8 @@ public static class DocumentModelBuilder
             cEnd = p.Column("MaxEndTime", "Max End Time"),
             cQ = p.Column("DetectionQValue", "Detection Q Value"),
             cDotp = p.Column("LibraryDotProduct", "Library Dot Product"),
-            cIdotp = p.Column("IsotopeDotProduct", "Isotope Dot Product");
+            cIdotp = p.Column("IsotopeDotProduct", "Isotope Dot Product"),
+            cMol = MoleculeColumn(p);
         // A precursor is named by its locator, or by the columns the locator is built from.
         var named = cLoc >= 0 || (cProt >= 0 && (cPepMod >= 0 || cSeq >= 0) && cZ >= 0);
         if (!named || (cFile < 0 && fileName is null))
@@ -155,7 +201,8 @@ public static class DocumentModelBuilder
             var locator = cLoc >= 0
                 ? CsvTable.Get(row, cLoc)
                 : SkylineLocators.Precursor(CsvTable.Get(row, cProt),
-                    NullIfEmpty(CsvTable.Get(row, cPepMod)) ?? CsvTable.Get(row, cSeq),
+                    NullIfEmpty(CsvTable.Get(row, cPepMod)) ?? NameOrNull(CsvTable.Get(row, cSeq))
+                        ?? NameOrNull(CsvTable.Get(row, cMol)) ?? CsvTable.Get(row, cSeq),
                     NullIfEmpty(CsvTable.Get(row, cLabel)) ?? "light", CsvTable.GetInt(row, cZ));
             if (!precursorByKey.TryGetValue(locator, out var precursor))
                 continue;
