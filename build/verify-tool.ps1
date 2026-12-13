@@ -36,6 +36,16 @@ foreach ($required in @('tool-inf\info.properties', 'tool-inf\SkylineGlimpse.pro
 # Skyline takes the tool's logo from the one image directly in tool-inf; with none it shows the default logo.
 $images = @(Get-ChildItem (Join-Path $dir 'tool-inf') -File | Where-Object { $_.Extension -in '.png', '.jpg', '.jpeg', '.gif' })
 if ($images.Count -ne 1) { Write-Host "VERIFY FAILED: tool-inf must hold exactly one logo image (png, jpg or gif), found $($images.Count)"; exit 1 }
+# The Skyline Tool Store shows a Documentation button only when the zip has tool-inf/docs/index.html, and
+# publishes tool-inf/docs/ as it is: a file the page refers to and the zip lacks is a broken image there.
+$docsDir = Join-Path $dir 'tool-inf\docs'
+$docsPage = Join-Path $docsDir 'index.html'
+if (-not (Test-Path $docsPage)) { Write-Host 'VERIFY FAILED: tool-inf\docs\index.html missing from the zip (the Tool Store shows no Documentation button without it)'; exit 1 }
+foreach ($m in [regex]::Matches((Get-Content $docsPage -Raw), '(?:src|href)\s*=\s*"([^"#?]+)')) {
+    $ref = $m.Groups[1].Value
+    if ($ref -match '^[a-zA-Z][a-zA-Z0-9+.-]*:' -or $ref.StartsWith('//')) { continue }   # https:, mailto:, ...
+    if (-not (Test-Path (Join-Path $docsDir $ref))) { Write-Host "VERIFY FAILED: tool-inf\docs\index.html refers to $ref, which is not in the zip"; exit 1 }
+}
 
 function Get-LogTail {
     if (-not (Test-Path $log)) { return '' }
