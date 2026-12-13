@@ -46,6 +46,15 @@
     <!-- The tool's logo: the one image (png, jpg or gif) directly in tool-inf. Without it Skyline shows its
          default tool logo. Rendered from docs/logo/glimpse-icon.svg by build/make-icon.ps1. -->
     <None Include="tool-inf\Glimpse.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Skyline Tool Store's Documentation page: skyline.ms copies tool-inf/docs/ from each uploaded zip
+         and links docs/index.html. Its screenshots are the README's, linked rather than copied so they
+         cannot drift apart; under tool-inf/docs/images they are not mistaken for the logo. -->
+    <None Include="tool-inf\docs\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\overview.png" Link="tool-inf\docs\images\overview.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\xic-per-peptide-ms2.png" Link="tool-inf\docs\images\xic-per-peptide-ms2.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\chromatogram-assigned.png" Link="tool-inf\docs\images\chromatogram-assigned.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\heatmap-ms2-peptides-per-spectrum.png" Link="tool-inf\docs\images\heatmap-ms2-peptides-per-spectrum.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\images\spectrum-ms2-labels.png" Link="tool-inf\docs\images\spectrum-ms2-labels.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

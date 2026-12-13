@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyline Glimpse - Documentation</title>
+<!--
+  The Skyline Tool Store's "Documentation" button. The Store copies everything under tool-inf/docs/
+  in the uploaded SkylineGlimpse.zip to the tool's folder on skyline.ms and links this page, so it is
+  replaced on every upload. Keep it self-contained: no scripts, no external fonts or stylesheets,
+  and every local file it references must be in tool-inf/docs/ (build/verify-tool.ps1 checks).
+  The screenshots are docs/images/*.png, linked into the zip by Glimpse.App.csproj. The full
+  documentation is on GitHub and is linked rather than copied, so it cannot go stale here.
+-->
+<style>
+  :root { --ink: #1f2933; --muted: #52606d; --rule: #d9e2ec; --accent: #2f5f8a; --tint: #f0f4f8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #fff;
+         font: 16px/1.6 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { border-bottom: 1px solid var(--rule); padding-bottom: 16px; margin-bottom: 8px; }
+  h1 { font-size: 2em; margin: 0 0 4px; }
+  .lede { font-size: 1.1em; color: var(--muted); margin: 0; }
+  h2 { font-size: 1.4em; margin: 40px 0 8px; padding-top: 8px; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.1em; margin: 24px 0 4px; }
+  a { color: var(--accent); }
+  code { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.92em;
+         background: var(--tint); padding: 1px 4px; border-radius: 3px; }
+  nav.toc { background: var(--tint); border-radius: 6px; padding: 12px 20px; margin: 20px 0; }
+  nav.toc ol { margin: 4px 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.95em; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+  th { background: var(--tint); }
+  figure { margin: 16px 0 24px; }
+  figure img { max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 4px; }
+  figcaption { color: var(--muted); font-size: 0.92em; margin-top: 4px; }
+  .note { border-left: 4px solid var(--accent); background: var(--tint); padding: 8px 14px; margin: 16px 0; }
+  footer { margin-top: 48px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9em; }
+  @media (max-width: 640px) { nav.toc ol { columns: 1; } }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Skyline Glimpse</h1>
+  <p class="lede">A raw-data browser for the open Skyline document that shows which signal belongs to
+  which peptide and protein.</p>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#what">What Glimpse does</a></li>
+    <li><a href="#install">Requirements and installation</a></li>
+    <li><a href="#start">Starting Glimpse</a></li>
+    <li><a href="#window">The window</a></li>
+    <li><a href="#look">What you can look at</a></li>
+    <li><a href="#navigate">Selecting, zooming and stepping</a></li>
+    <li><a href="#settings">Settings and ion counts</a></li>
+    <li><a href="#standalone">Without Skyline</a></li>
+    <li><a href="#more">More documentation and help</a></li>
+  </ol>
+</nav>
+
+<h2 id="what">What Glimpse does</h2>
+<p>Glimpse browses a data file in the spirit of Thermo QualBrowser / FreeStyle and SeeMS: chromatograms,
+m/z-by-retention-time heatmaps and spectra. What it adds is the Skyline document. It reads the document's
+targets, transitions and integrated peak boundaries from the running Skyline, opens the data file of the
+replicate Skyline is showing, and traces every peak back to the peptide that explains it.</p>
+<ul>
+  <li><strong>Annotated spectra</strong>: click any point to see the spectrum with every document peptide in
+    it labeled and colored by peptide, and the share of the signal each one explains.</li>
+  <li><strong>XICs for any number of peptides or proteins</strong>, with no top-N cap, drawn between Skyline's
+    integration boundaries.</li>
+  <li><strong>Assigned signal</strong>: how much of each scan the document explains, with each peak counted
+    once however many peptides claim it.</li>
+  <li><strong>Peptide-like signal</strong>: isotope envelopes found without the document (a C# port of
+    Hardklor, linked across scans as Kronik does), so you can see the signal that looks like peptides but
+    that no document peptide explains.</li>
+  <li><strong>Charge states</strong> of the run's features, and flags for likely <strong>glycopeptide</strong>
+    (oxonium ions) and <strong>phosphopeptide</strong> (loss of H<sub>3</sub>PO<sub>4</sub>) MS/MS spectra.</li>
+</ul>
+
+<figure>
+  <img src="images/overview.png" alt="Glimpse with MS1 XICs of every document peptide above an MS1 spectrum whose peaks are labeled by peptide">
+  <figcaption>An Orbitrap Astral DIA run against a 69,000-precursor document with every protein selected.
+  Top: the MS1 XICs of all 60,161 peptides, zoomed to 10-12 min. Bottom: the MS1 spectrum at the dashed
+  line, where 675 document peptides explain 61% of the signal, each peak labeled by its peptide.</figcaption>
+</figure>
+
+<h2 id="install">Requirements and installation</h2>
+<ul>
+  <li>Windows 10 version 2004 or later.</li>
+  <li>Skyline-daily, from <a href="https://skyline.ms">skyline.ms</a>.</li>
+  <li>The <strong>.NET 10.0 Desktop Runtime</strong> (x64), from
+    <a href="https://dotnet.microsoft.com/download/dotnet/10.0">Microsoft</a>. Glimpse will not start
+    without it.</li>
+</ul>
+<p>Install Glimpse from Skyline's Tool Store (<em>Tools &gt; Tool Store</em>), or download
+<code>SkylineGlimpse.zip</code> from the
+<a href="https://github.com/maccoss/skyline-glimpse/releases/latest">GitHub releases</a> and choose
+<em>Tools &gt; External Tools &gt; Add &gt; From File...</em>. It then appears as
+<em>Tools &gt; Glimpse...</em>.</p>
+<div class="note">Close Glimpse before installing a new version over it.</div>
+<p>Glimpse reads Thermo <code>.raw</code>, mzML and mzXML files.</p>
+
+<h2 id="start">Starting Glimpse</h2>
+<ol>
+  <li>Open a document with results in Skyline.</li>
+  <li>Choose <em>Tools &gt; Glimpse...</em></li>
+</ol>
+<p>Glimpse connects to the document it was launched from and opens the data file of the replicate Skyline is
+showing. Every data file imported into the document is listed under <em>File</em> (grayed when it is not on
+disk), so any replicate is one pick away.</p>
+<p>The TIC is drawn while the file is still being read, so the run takes shape within seconds. Measured on a
+69,000-precursor, 17-replicate document with Astral DIA runs, reading the document takes about 4.5 s, and one
+pass over a 180,000-spectrum run, measuring every document peptide's signal on the way, about 50 s.</p>
+
+<h2 id="window">The window</h2>
+<table>
+  <tr><th>Part</th><th>What it is for</th></tr>
+  <tr><td><strong>Toolbar</strong></td><td><em>Open file...</em>, <em>Open document...</em>, <em>File</em> (the
+    document's result files), <em>Centroid</em>, <em>Units</em> (Intensity or Ions), <em>Properties</em>,
+    <em>Settings...</em> and <em>Add to Start Menu</em></td></tr>
+  <tr><td><strong>Skyline document</strong> (left)</td><td>The document's proteins, peptides and precursors, and
+    <em>Follow Skyline</em></td></tr>
+  <tr><td><strong>Chromatogram</strong> tab</td><td>TIC, base peak, Assigned, Peptide-like, the Glyco and -H3PO4
+    points, and XICs of the selected peptides</td></tr>
+  <tr><td><strong>Heatmap</strong> tab</td><td>m/z by retention time, MS1 or MS2: Intensity, Assigned fraction, or
+    Peptides per spectrum</td></tr>
+  <tr><td><strong>Charge states</strong> tab</td><td>The run's peptide-like MS1 features by charge state, assigned
+    to a document peptide and not</td></tr>
+  <tr><td><strong>Spectrum</strong> (below the tabs)</td><td>The spectrum clicked, its labels, and a legend of the
+    peptides in it with the share of signal each explains</td></tr>
+  <tr><td><strong>Properties</strong> (right)</td><td>File, acquisition, spectrum statistics, the focused peptide
+    and its library match</td></tr>
+  <tr><td><strong>Status bar</strong></td><td>What Glimpse is doing, the Skyline connection, and <em>Cancel</em>
+    while a file is opened</td></tr>
+</table>
+
+<h2 id="look">What you can look at</h2>
+
+<h3>Chromatograms and XICs</h3>
+<p>TIC and base peak over all scans, MS1, MS2, or one DIA isolation window. XICs are drawn per peptide (each
+charge state its own trace, in its peptide's color), one per protein, or as one summed trace, from the
+peptides' MS1 precursor isotopes or their MS2 document transitions. With <em>Integrated only</em> on, the
+default, each XIC is drawn only between Skyline's integration boundaries in this file. Click a trace to open
+the spectrum at that point with that peptide in focus.</p>
+<figure>
+  <img src="images/xic-per-peptide-ms2.png" alt="Per-peptide MS2 XICs of fibrinogen gamma over the MS1 TIC, with an annotated MS2 spectrum below">
+  <figcaption>Fibrinogen gamma's 36 peptides selected in Skyline: their MS2 fragment XICs over the MS1 TIC.
+  Clicking a trace opened that DIA scan, where six document peptides share the isolation window and each
+  peptide's b and y ions are colored as its own.</figcaption>
+</figure>
+<p>The <em>Assigned</em> toggle draws, under the TIC, the signal claimed by document peptides inside their
+integrated peaks. The <em>Peptide-like</em> trace sums the peptide-like isotope envelopes in each scan: the gap
+between the two is signal that looks like peptides but that no document peptide explains.</p>
+<figure>
+  <img src="images/chromatogram-assigned.png" alt="MS1 TIC with the signal assigned to document peptides drawn beneath it">
+  <figcaption>The MS1 TIC with the signal the document's peptides explain drawn beneath it.</figcaption>
+</figure>
+
+<h3>Heatmaps</h3>
+<p>m/z by retention time, for MS1 or MS2. Click any cell to open that spectrum. Three values can be shown:
+<strong>Intensity</strong>; <strong>Peptides per spectrum</strong> (MS2), how many document precursors are
+co-isolated in each scan, which shows where the method is crowded; and <strong>Assigned fraction</strong>, the
+share of each scan's signal that document peptides explain.</p>
+<figure>
+  <img src="images/heatmap-ms2-peptides-per-spectrum.png" alt="MS2 heatmap of the number of document peptides co-isolated in each spectrum">
+  <figcaption>Peptides per spectrum: how many document precursors each DIA window holds across the run.</figcaption>
+</figure>
+
+<h3>Annotated spectra</h3>
+<p>Every document peptide in the spectrum is labeled and its peaks colored by peptide: in MS1 its isotope
+envelope, labeled at the monoisotopic peak; in MS2 its fragments, named by ion (<code>y7</code>,
+<code>b4++</code>). A peak that matches more than one ion is marked <code>*</code>, and its tooltip lists every
+owner. The legend gives each peptide's share of the signal; click one to focus it. Labels can come from the
+document's transitions, from the library spectrum, or from all ions of the types and charges you choose.
+Gray peaks belong to no document peptide; black ones are peptide-like envelopes no document peptide
+explains.</p>
+<figure>
+  <img src="images/spectrum-ms2-labels.png" alt="Zoomed MS2 spectrum with b and y ions of several co-isolated peptides, colored by peptide">
+  <figcaption>A DIA scan, zoomed: each fragment colored by its peptide and named by its ion.</figcaption>
+</figure>
+
+<h3>Glycopeptide and phosphate-loss spectra</h3>
+<p>The <em>Glyco</em> and <em>-H3PO4</em> checkboxes mark MS/MS spectra with oxonium ions or a precursor's loss
+of phosphoric acid. In DIA, a fragment counts only when it persists across neighboring spectra, and the
+flagged spectra are grouped into retention-time regions; in DDA, each spectrum is judged by GlyCounter's
+oxonium-ion rules. The phosphate-loss flag is experimental.</p>
+
+<h3>Properties</h3>
+<p>A panel modeled on Skyline's Full-Scan properties: the file, the scan's acquisition (MS level, isolation
+window, injection time, analyzer), spectrum statistics including how much signal is assigned, the focused
+peptide with its integrated peak and q value, and its BiblioSpec library match with a dot product against the
+spectrum on screen.</p>
+
+<h2 id="navigate">Selecting, zooming and stepping</h2>
+<ul>
+  <li><strong>Select</strong> proteins, peptides or precursors in Glimpse's tree: Ctrl+click adds or removes one,
+    Shift+click selects a range, Ctrl+A selects every protein.</li>
+  <li><strong>Follow Skyline</strong> keeps Glimpse's selection in step with Skyline's Targets view in both
+    directions. A selection of more than 1,000 elements is not sent to Skyline.</li>
+  <li><strong>Zoom</strong>: left-drag a rectangle, scroll the wheel, middle-drag to pan, right-drag to stretch
+    an axis. A double-click or <em>Reset zoom</em> returns to the whole run or spectrum.</li>
+  <li><strong>Step</strong> to the previous or next scan with the left and right arrow keys.</li>
+</ul>
+
+<h2 id="settings">Settings and ion counts</h2>
+<p><em>Settings...</em> holds the plot fonts and line widths, the ion calibration, whether MS1 precursors claim
+isotopes past the ones the document extracts, the peptide-like search (Hardklor and Kronik), and the glyco and
+phospho rules. Settings are saved for the next session.</p>
+<p><strong>Ions or intensity.</strong> Orbitrap and Astral intensities are ion arrival rates. With <em>Units</em>
+set to <em>Ions</em>, each point is multiplied by its scan's injection time, Skyline's own convention, and divided
+by the calibration factor &alpha; of the analyzer that recorded it, so ion counts compare across instruments.
+The &alpha; table starts with the values measured by Hsu et al., J. Proteome Res. 2025, and can be edited for
+other instruments.</p>
+
+<h2 id="standalone">Without Skyline</h2>
+<p>Glimpse also runs on its own. Start it once from Skyline's Tools menu and click <strong>Add to Start
+Menu</strong>; from then on <em>Start &gt; MacCoss Lab, UW &gt; Skyline Glimpse</em> opens it without Skyline.
+The shortcut is repaired each time Glimpse starts from the Tools menu, so it survives Skyline updates.</p>
+<ul>
+  <li><strong>Open file...</strong> browses a data file on its own: chromatograms, heatmaps, spectra,
+    peptide-like signal, charge states and the glyco and phospho flags. What needs a document is grayed, and
+    its tooltip says why.</li>
+  <li><strong>Open document...</strong> opens a closed <code>.sky</code> by running the installed Skyline in the
+    background, so the document comes out exactly as Skyline sees it, peaks and all. The document is never
+    saved.</li>
+</ul>
+
+<h2 id="more">More documentation and help</h2>
+<p>This page is a summary. The full documentation is on GitHub:</p>
+<ul>
+  <li><a href="https://github.com/maccoss/skyline-glimpse">README</a>: every feature in detail, with more
+    screenshots.</li>
+  <li><a href="https://github.com/maccoss/skyline-glimpse/blob/main/docs/methods.md">Methods</a>: ion counts and
+    &alpha;, how each peak is assigned to a peptide, XICs, heatmaps and spectrum annotation.</li>
+  <li><a href="https://github.com/maccoss/skyline-glimpse/blob/main/docs/feature-finding.md">Feature finding</a>:
+    the Hardklor port, the isotope model, Kronik linking, charge states and the glyco and phospho flags.</li>
+  <li><a href="https://github.com/maccoss/skyline-glimpse/blob/main/docs/parameters.md">Parameters</a>: every
+    setting, its default and range.</li>
+  <li><a href="https://github.com/maccoss/skyline-glimpse/blob/main/docs/skyline-tool.md">The Skyline tool</a>:
+    the window, how Glimpse talks to Skyline, standalone use, and the log.</li>
+  <li><a href="https://github.com/maccoss/skyline-glimpse/blob/main/docs/file-formats.md">File formats</a>:
+    every file Glimpse reads and writes.</li>
+</ul>
+<p>Questions and problems: <a href="https://github.com/maccoss/skyline-glimpse/issues">GitHub issues</a>. The
+log, <code>%LOCALAPPDATA%\SkylineGlimpse\glimpse.log</code>, is the first place to look when something is
+slower or emptier than expected; please attach it to a report.</p>
+
+<footer>Skyline Glimpse is developed by the MacCoss Lab, University of Washington, and released under the
+Apache License 2.0.</footer>
+
+</main>
+</body>
+</html>

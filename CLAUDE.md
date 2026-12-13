@@ -31,6 +31,8 @@ signal assignment. See README.md for the feature list and layout.
 - **Vendored code.** `external/SkylineTool/*` is copied verbatim from pwiz; re-copy, don't edit.
   Code ported from Skyline-PRISM keeps a comment naming its origin.
 - Packaging: `pwsh build/package-and-verify.ps1`. Close a running Glimpse before reinstalling the zip.
+  `tool-inf/docs/index.html` is the Tool Store's Documentation page (skyline.ms republishes `tool-inf/docs/` on
+  every upload); `verify-tool.ps1` fails when a file it refers to is not in the zip.
 
 ## Releases
 
