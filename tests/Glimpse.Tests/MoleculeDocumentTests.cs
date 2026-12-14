@@ -114,16 +114,6 @@ public sealed class MoleculeDocumentTests : IDisposable
         Assert.Equal(7.0, model.Precursors[0].Peaks["run1.raw"].Apex);
     }
 
-    [Fact]
-    public void TheColumnListsAddTheMoleculeNameLast()
-    {
-        Assert.Equal(13, DocumentModelBuilder.MoleculeTransitionColumns.Length);
-        Assert.Equal("MoleculeName", DocumentModelBuilder.MoleculeTransitionColumns[12]);
-        Assert.Equal("ProteinName", DocumentModelBuilder.MoleculeTransitionColumns[0]);
-        Assert.Equal(12, DocumentModelBuilder.MoleculePeakColumns.Length);
-        Assert.Equal("MoleculeName", DocumentModelBuilder.MoleculePeakColumns[11]);
-        Assert.Equal("IsotopeDotProduct", DocumentModelBuilder.MoleculePeakColumns[10]);
-    }
 
     [Fact]
     public void PeaksFindAFeatureByItsName()
@@ -166,15 +156,20 @@ public sealed class MoleculeDocumentTests : IDisposable
         Assert.True(SpectrumAnnotator.IonsFor(new PrecursorAnnotation(Target(false)), 2, options, DocumentSettings.Default, null).Count > 5);
     }
 
-    /// <summary>The live path asks again, with the names, only for a document that has such targets.</summary>
+    /// <summary>
+    /// In proteomic mode, which hides molecule names, one transition report either way: a target that is not
+    /// a peptide is named by its precursor m/z, and its peak found by it. (Every mode: UiModeColumnTests.)
+    /// </summary>
     [Theory]
-    [InlineData(true, 2)]
-    [InlineData(false, 1)]
-    public void TheLiveLoaderAsksForNamesWhenTargetsHaveNoSequence(bool molecules, int exports)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InProteomicModeTheLiveLoaderNamesTargetsWithoutASequenceByMz(bool molecules)
     {
         var asked = new List<string[]>();
         using var server = new FakeSkylineServer((method, args) =>
         {
+            if (method == "GetUiMode")
+                return "proteomic";
             Assert.Equal("ExportReportFromDefinition", method);
             var select = args[0].GetProperty("select").EnumerateArray().Select(e => e.GetString()!).ToArray();
             asked.Add(select);
@@ -194,14 +189,13 @@ public sealed class MoleculeDocumentTests : IDisposable
         var files = new[] { new ResultFileInfo("run1.raw", null, "rep1") };
         var model = SkylineDocumentLoader.LoadTargets(skyline, null, files);
 
-        Assert.Equal(exports, asked.Count);
+        Assert.Single(asked);
         Assert.DoesNotContain("MoleculeName", asked[0]);
-        Assert.Equal(molecules ? "feat_1" : "AAK", Assert.Single(model.Peptides).ModifiedSequence);
-        if (molecules)
-            Assert.Equal("MoleculeName", asked[1][^1]);
+        Assert.Equal(molecules ? "500.25" : "AAK", Assert.Single(model.Peptides).ModifiedSequence);
 
         Assert.Equal(1, SkylineDocumentLoader.LoadPeaks(skyline, model, files[0]));
-        Assert.Equal(molecules, asked[^1].Contains("MoleculeName"));
+        Assert.DoesNotContain("MoleculeName", asked[^1]);
+        Assert.Equal(molecules, asked[^1].Contains("PrecursorMz"));
         Assert.Equal(5.0, model.Precursors[0].Peaks["run1.raw"].Apex);
     }
 }

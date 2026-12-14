@@ -14,6 +14,14 @@ One-sentence summary of the release (written at release time).
   Skyline-daily is needed for now and installs beside Skyline - or, from an old Skyline-daily, to restart or update it -
   and carries on standalone within 3 seconds. The check is on the pipe, not the version number, so a Skyline
   release that has the interface will connect.
+- **Fixed: a document with both peptides and small molecules failed to load from a running Skyline with
+  "Unknown column 'ProteinName'".** Skyline names report columns by its UI mode and puts itself in mixed mode
+  for such a document, where the list column is `MoleculeListName`. Glimpse now asks Skyline for its mode
+  before each report and uses that mode's names, and asks again if the mode changes midway. In proteomic
+  mode, which hides molecule names and used to fail on `MoleculeName`, a molecule is shown under its precursor
+  m/z and the log suggests mixed mode. Small molecule mode loads too, with every target read as a molecule.
+  The peak of a feature Skyline knows only by its m/z is now found as well; before, it was named by m/z but
+  its peak never matched.
 
 ## Performance
 

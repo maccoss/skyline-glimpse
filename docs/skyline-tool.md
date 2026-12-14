@@ -118,6 +118,13 @@ left on, Skyline puts every replicate's values on every row.
 
 The columns are in [file-formats.md](file-formats.md#skyline-reports).
 
+- **Column names follow Skyline's UI mode.** Skyline accepts a column name only as its current mode names it,
+  and puts itself in mixed mode when it opens a document with both peptides and molecules. So Glimpse asks for
+  the mode (`GetUiMode`) before each report and asks for `MoleculeListName` rather than `ProteinName` outside
+  proteomic mode. If Skyline refuses a column anyway, because the mode was changed in between, Glimpse asks
+  again and retries once. In proteomic mode Skyline hides molecule names, so a molecule is shown under its
+  precursor m/z, and the log suggests switching Skyline to mixed mode.
+
 - **Parquet, not CSV.** The transition report takes Skyline 3.5 s as Parquet (5 MB) against 11.9 s as CSV
   (76 MB). The file is named `.parquet`; a Skyline too old to write Parquet writes CSV into it, and Glimpse
   reads either, by whether the file starts with `PAR1`.

@@ -67,16 +67,14 @@ public static class SkylineDocumentLoader
         try
         {
             var clock = Stopwatch.StartNew();
-            Export(skyline, new ReportDefinition { Name = "Glimpse Transitions", Select = DocumentModelBuilder.TransitionColumns, DataSource = "document_grid", PivotReplicate = false }, path);
+            var mode = ExportInMode(skyline, path, log, m => new ReportDefinition
+            {
+                Name = "Glimpse Transitions", Select = DocumentModelBuilder.TransitionColumnsFor(m), DataSource = "document_grid", PivotReplicate = false,
+            });
             var report = ReadReport(path);
             if (DocumentModelBuilder.NeedsMoleculeNames(report))
-            {
-                // Targets that are not peptides: only their names tell them apart, so ask again with those.
-                log?.Invoke("The document has targets that are not peptides: exporting the transition report again with their names");
-                TryDelete(path);
-                Export(skyline, new ReportDefinition { Name = "Glimpse Transitions", Select = DocumentModelBuilder.MoleculeTransitionColumns, DataSource = "document_grid", PivotReplicate = false }, path);
-                report = ReadReport(path);
-            }
+                log?.Invoke($"Skyline is in {Describe(mode)} mode, which hides molecule names: the targets that are not peptides "
+                    + "are named by their precursor m/z. Switch Skyline to mixed mode to see their names.");
             var exported = clock.Elapsed.TotalSeconds;
             var model = DocumentModelBuilder.Build(documentPath, report, null).WithResultFiles(files);
             log?.Invoke($"Transition report exported in {exported:0.0} s, read in {clock.Elapsed.TotalSeconds - exported:0.0} s");
@@ -101,13 +99,14 @@ public static class SkylineDocumentLoader
         try
         {
             var clock = Stopwatch.StartNew();
-            Export(skyline, new ReportDefinition
+            var molecules = model.Peptides.Any(p => p.IsMolecule);
+            ExportInMode(skyline, path, log, m => new ReportDefinition
             {
                 Name = "Glimpse Peaks",
-                Select = model.Peptides.Any(p => p.IsMolecule) ? DocumentModelBuilder.MoleculePeakColumns : DocumentModelBuilder.PeakColumns,
+                Select = DocumentModelBuilder.PeakColumnsFor(m, molecules),
                 DataSource = "document_grid", PivotReplicate = false,
                 Filter = new[] { new ReportFilter { Column = "ReplicateName", Op = "equals", Value = file.ReplicateName } },
-            }, path);
+            });
             var added = DocumentModelBuilder.ApplyPeaks(model, ReadReport(path), file.FileName, out var ambiguous);
             log?.Invoke($"Peaks for {file.FileName} exported in {clock.Elapsed.TotalSeconds:0.0} s: {added:N0} precursors");
             if (ambiguous > 0)
@@ -212,6 +211,63 @@ public static class SkylineDocumentLoader
     /// document, took 28 s; this leaves room for slower machines and bigger documents.
     /// </summary>
     internal static readonly TimeSpan ReportTimeout = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Export a report whose column names depend on Skyline's UI mode (see <see cref="SkylineUiMode"/>), in
+    /// the mode Skyline is in. Returns the mode used.
+    /// </summary>
+    /// <remarks>
+    /// The mode is asked for each report, since the user can change it at any time. When Skyline refuses a
+    /// column anyway (the mode changed since it was asked, or Skyline could not say), it is asked again and
+    /// the report retried once in the new mode; a Skyline that cannot say is tried in the other naming,
+    /// proteomic or not. A column refused in the mode Skyline says it is in is a real error, and is thrown.
+    /// </remarks>
+    internal static SkylineUiMode ExportInMode(SkylineConnection skyline, string path, Action<string>? log,
+        Func<SkylineUiMode, ReportDefinition> define)
+    {
+        var mode = AskUiMode(skyline, log) ?? SkylineUiMode.Proteomic;
+        try
+        {
+            Export(skyline, define(mode), path);
+            return mode;
+        }
+        catch (Exception ex) when (IsUnknownColumn(ex))
+        {
+            var now = AskUiMode(skyline, null)
+                ?? (mode == SkylineUiMode.Proteomic ? SkylineUiMode.Mixed : SkylineUiMode.Proteomic);
+            if (now == mode)
+                throw;
+            log?.Invoke($"Skyline refused a column of the {define(mode).Name} report in {Describe(mode)} mode ({ex.Message}); "
+                + $"exporting it again in {Describe(now)} mode");
+            TryDelete(path);
+            Export(skyline, define(now), path);
+            return now;
+        }
+    }
+
+    /// <summary>Skyline's UI mode; null when it cannot say (no main window yet, or a build without the call).</summary>
+    internal static SkylineUiMode? AskUiMode(SkylineConnection skyline, Action<string>? log)
+    {
+        try
+        {
+            return SkylineUiModes.Parse(skyline.Call(c => c.GetUiMode()));
+        }
+        catch (Exception ex) when (ex is not TimeoutException)
+        {
+            log?.Invoke("Skyline did not say its UI mode: " + ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Skyline's answer to a column name it does not have in the current mode.</summary>
+    private static bool IsUnknownColumn(Exception ex) => ex.Message.Contains("Unknown column", StringComparison.Ordinal);
+
+    private static string Describe(SkylineUiMode mode) => mode switch
+    {
+        SkylineUiMode.Proteomic => "proteomic",
+        SkylineUiMode.SmallMolecules => "small molecule",
+        _ => "mixed",
+    };
 
     private static void Export(SkylineConnection skyline, ReportDefinition definition, string path)
     {

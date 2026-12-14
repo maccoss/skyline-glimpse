@@ -92,6 +92,17 @@ Glimpse finds each column by its invariant name, or by its display name (`Protei
 On the live path the reports are inline definitions; for a closed `.sky` they are a `.skyr` file
 ([below](#report-definitions-added-to-skyline)) whose property paths give the same invariant names.
 
+On the live path the names Skyline accepts depend on its UI mode, and the tables below give them as proteomic
+mode names them. In mixed and small molecule mode the list column is `MoleculeListName` instead of
+`ProteinName`, and `MoleculeName` is added to both reports (proteomic mode hides it). Small molecule mode also
+hides `ProteinAccession`, `ProteinGene` and the three peptide sequence columns, so every target is read as a
+molecule there. Glimpse asks Skyline for its mode before each report.
+
+A target that is not a peptide (a small molecule, or a feature known only by its m/z) has the sequence `#N/A`
+and no modified sequence. It is named by its `MoleculeName`, or by its precursor m/z to four decimals when it
+has none or the mode hides it; for a document with such targets the peak report also carries `MoleculeName`
+(outside proteomic mode) and `PrecursorMz`, so each peak finds its target by the same name.
+
 **Glimpse Files** (row source: replicates, one row per result file)
 
 | Column | `.skyr` property path | Use |
@@ -107,7 +118,7 @@ On the live path the reports are inline definitions; for a closed `.sky` they ar
 | `ProteinName` | `Precursor.Peptide.Protein.Name` | Required. Tree, and the protein locator |
 | `ProteinAccession` | `Precursor.Peptide.Protein.Accession` | Tooltip, Properties |
 | `ProteinGene` | `Precursor.Peptide.Protein.Gene` | Properties |
-| `PeptideSequence` | `Precursor.Peptide.Sequence` | Required. Library and fragment matching |
+| `PeptideSequence` | `Precursor.Peptide.Sequence` | Library and fragment matching. `#N/A` for a target that is not a peptide |
 | `PeptideModifiedSequenceMonoisotopicMasses` | `Precursor.Peptide.ModifiedSequence.MonoisotopicMasses` | The peptide (`PEPTIDEC[+57.021464]K`) and its locator |
 | `ModifiedSequenceMonoisotopicMasses` | `Precursor.ModifiedSequence.MonoisotopicMasses` | The precursor's sequence (a heavy label differs) |
 | `PrecursorCharge` | `Precursor.Charge` | Required |
