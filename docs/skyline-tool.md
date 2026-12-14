@@ -70,8 +70,10 @@ legacy tool-service pipe, never on the JSON one. Before the first request, Glimp
 (`JsonRpcAvailability`): the JSON pipe is normally there at once, and if after 3 s only the legacy pipe is,
 Glimpse reads the launching Skyline's executable (its parent process) and says which Skyline it was started
 from - for a Skyline release, that Skyline-daily is needed for now and installs beside it; for an old
-Skyline-daily, to update it - and carries on standalone. The check is on the pipe, not the version number, so
-a Skyline release that has the interface connects without Glimpse knowing its version.
+Skyline-daily, to restart or update it - and carries on standalone. If neither pipe is there, the Skyline
+that launched Glimpse has closed, and the document panel says so instead of waiting for it. The check is on the
+pipe, not the version number, so a Skyline release that has the interface connects without Glimpse knowing its
+version.
 
 The requests Glimpse makes:
 
