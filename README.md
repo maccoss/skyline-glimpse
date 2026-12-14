@@ -360,7 +360,10 @@ times faster than one; more add memory (about 0.5 GB each) but no speed.
 
 ## Install in Skyline
 
-Requires Skyline-daily, the .NET 10.0 Desktop Runtime, and Windows 10 version 2004 or later.
+Requires Skyline-daily, the .NET 10.0 Desktop Runtime, and Windows 10 version 2004 or later. Glimpse talks to
+Skyline over its JSON-RPC interface, which no Skyline release has yet (a future one will). Started from a
+Skyline release, Glimpse says which version it found and that Skyline-daily, which installs beside Skyline, is
+needed, then carries on standalone.
 
 1. In Skyline, choose Tools > External Tools > Add > From File..., and pick `SkylineGlimpse.zip`.
 2. Open a document with results, then choose Tools > Glimpse...

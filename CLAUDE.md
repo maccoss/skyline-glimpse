@@ -12,6 +12,11 @@ signal assignment. See README.md for the feature list and layout.
   `$(SkylineConnection)` with `JsonToolConstants.GetJsonPipeName`, open a NEW pipe per call, set
   `PipeTransmissionMode.Message`. Breaking any of the three gives "0x00 is invalid start of value".
   The JSON API has no push events: follow the Skyline selection by polling.
+- **A Skyline release has no JSON-RPC interface (only Skyline-daily does, so far) but still launches
+  Glimpse with `args[0]`**, listening only on the legacy pipe - and a connect to a missing pipe times out
+  exactly like one to a busy pipe. `JsonRpcAvailability.Probe` tells them apart from the pipe list before the
+  busy-retry loop, and `SkylineHost.Launching` reads the parent process for the message (the legacy protocol
+  is BinaryFormatter, gone from .NET 9+). Gate on the pipe, never on a version number.
 - **Reports.** Never select the ProteinLocator/PeptideLocator/PrecursorLocator columns: they cost Skyline about
   0.5 ms a row (36 s on a 69,000-precursor document). Build locators with `SkylineLocators` from the name
   columns. Export reports as `.parquet` (3.5 s against 12 s for CSV) and read them with

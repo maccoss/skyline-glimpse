@@ -155,6 +155,12 @@ public partial class MainWindow : Window
 
     private async Task ConnectToSkylineAsync(SkylineConnection skyline)
     {
+        // Before the retry loop below, which would otherwise spend ten minutes calling "busy" a Skyline release
+        // (it launches the tool and passes it a connection, but has no JSON-RPC interface to answer on) or a
+        // Skyline that has closed since.
+        if (!skyline.IsAdvertised && App.LaunchArgs.Length > 0 && await CannotUseSkylineAsync(App.LaunchArgs[0]))
+            return;
+
         string? documentPath = null;
         // Skyline's tool service answers one request at a time, so a Skyline busy with a long report,
         // an import or another tool times a connection out. Keep trying for a while, and say so: but not for
@@ -189,6 +195,43 @@ public partial class MainWindow : Window
             }
         }
         await LoadDocumentAsync(skyline, documentPath);
+    }
+
+    /// <summary>
+    /// True when the Skyline that launched Glimpse cannot be used, and Glimpse carries on standalone: it has no
+    /// JSON-RPC interface (a Skyline release, or an old Skyline-daily) - the user is told which Skyline it is and
+    /// what to install - or it is not listening at all any more, which the document panel says.
+    /// </summary>
+    private async Task<bool> CannotUseSkylineAsync(string legacyPipeName)
+    {
+        SkylineText.Text = "Connecting to Skyline...";
+        var state = await Task.Run(() => JsonRpcAvailability.Probe(legacyPipeName, JsonRpcAvailability.DefaultWait));
+        App.WriteLog($"Skyline JSON-RPC pipe check: {state}");
+        if (state == JsonRpcState.NoPipes)
+        {
+            _skyline = null;
+            UpdateDocumentControls();
+            SkylineText.Text = "Not connected to Skyline";
+            DocumentText.Text = JsonRpcAvailability.NoSkylineLine("Glimpse")
+                                + " Meanwhile, open a data file to browse it on its own, or Open document... to read a .sky file.";
+            return true;
+        }
+        if (state != JsonRpcState.LegacyOnly)
+            return false;
+
+        var host = await Task.Run(SkylineHost.Launching);
+        App.WriteLog($"Launching Skyline: {host?.ExeName ?? "(not a Skyline executable)"} {host?.Version}");
+        _skyline = null;
+        UpdateDocumentControls();
+        SkylineText.Text = "Not connected to Skyline";
+        DocumentText.Text = JsonRpcAvailability.StatusLine(host)
+                            + " Open a data file to browse it on its own, or Open document... to read a .sky file.";
+        MessageBox.Show(this,
+            JsonRpcAvailability.Explain("Glimpse", host)
+            + "\n\nGlimpse also works without Skyline: open a data file to browse it on its own, or use "
+            + "Open document... to read a .sky file.",
+            "Skyline-daily needed", MessageBoxButton.OK, MessageBoxImage.Information);
+        return true;
     }
 
     private void OnClosed(object? sender, EventArgs e)
