@@ -64,6 +64,15 @@ request Skyline never answers is abandoned and its pipe closed, so the next one 
 When Skyline is busy at startup (a long report, an import, another tool), Glimpse tries again 5 s after each
 failed attempt, for up to 10 minutes, and says "Waiting for Skyline (it is busy)...". You can open a data file meanwhile.
 
+A Skyline with no JSON-RPC interface - every Skyline release so far, and older Skyline-daily builds - is not
+busy, and is not waited for. It still launches the tool and passes it a connection, but listens only on its
+legacy tool-service pipe, never on the JSON one. Before the first request, Glimpse looks in the pipe list
+(`JsonRpcAvailability`): the JSON pipe is normally there at once, and if after 3 s only the legacy pipe is,
+Glimpse reads the launching Skyline's executable (its parent process) and says which Skyline it was started
+from - for a Skyline release, that Skyline-daily is needed for now and installs beside it; for an old
+Skyline-daily, to update it - and carries on standalone. The check is on the pipe, not the version number, so
+a Skyline release that has the interface connects without Glimpse knowing its version.
+
 The requests Glimpse makes:
 
 | Request | When |
