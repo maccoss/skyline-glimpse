@@ -65,6 +65,7 @@ public static class SkyFileLoader
             <column name="Peptide.Protein.Name" />
             <column name="Peptide.ModifiedSequence.MonoisotopicMasses" />
             <column name="Charge" />
+            <column name="Mz" />
             <column name="IsotopeLabelType" />
             <column name="Results!*.Value.PeptideResult.ResultFile.Replicate.Name" />
             <column name="Results!*.Value.PeptideResult.ResultFile.FileName" />

@@ -31,7 +31,10 @@ signal assignment. See README.md for the feature list and layout.
   molecules, which is how `ProteinName` once broke every mixed document. Never add a live report column
   without checking it in all three modes: build the list with `DocumentModelBuilder.TransitionColumnsFor` /
   `PeakColumnsFor` and export through `SkylineDocumentLoader.ExportInMode`, which asks `GetUiMode` per report
-  and retries once in the other naming when a column is refused.
+  and retries once in the other naming when a column is refused. The mode can change between the transition and
+  peak reports, which then name a target differently, so a peak whose names find nothing is matched by list,
+  charge, label and precursor m/z (`ReadPeaks`' fallback; a shared m/z matches nothing). Keep `PrecursorMz` in
+  the peak report wherever names can disagree, and in the `.skyr` (`Mz`).
 - **Culture.** Never set `InvariantGlobalization=true` (WPF and the Thermo SDK need real cultures).
   Pass `CultureInfo.InvariantCulture` explicitly whenever parsing or formatting data, and request
   reports with culture `"invariant"`.

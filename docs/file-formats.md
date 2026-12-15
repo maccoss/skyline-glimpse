@@ -103,6 +103,13 @@ and no modified sequence. It is named by its `MoleculeName`, or by its precursor
 has none or the mode hides it; for a document with such targets the peak report also carries `MoleculeName`
 (outside proteomic mode) and `PrecursorMz`, so each peak finds its target by the same name.
 
+The user can change the mode between the two reports, and then they name a target differently: proteomic mode
+hides a molecule's name, and small molecule mode hides a peptide's sequence and names it `pep_<sequence>`. A
+peak whose names find no target is matched by list, charge, label and precursor m/z instead, provided no other
+precursor of that list shares all four (two peptides of one composition in one protein can); a peak no target
+can be told apart by is left out rather than given to the wrong one. Small molecule mode, which leaves the
+peak report no sequence column at all, always asks for `PrecursorMz`.
+
 **Glimpse Files** (row source: replicates, one row per result file)
 
 | Column | `.skyr` property path | Use |
@@ -135,6 +142,7 @@ has none or the mode hides it; for a document with such targets the peak report 
 | `ProteinName` | `Peptide.Protein.Name` | With the next three, names the precursor (its locator) |
 | `PeptideModifiedSequenceMonoisotopicMasses` | `Peptide.ModifiedSequence.MonoisotopicMasses` | |
 | `PrecursorCharge` | `Charge` | |
+| `PrecursorMz` | `Mz` | Names a target known only by its m/z, and finds one named in another mode. Live: only for a document with targets that are not peptides, or in small molecule mode |
 | `IsotopeLabelType` | `IsotopeLabelType` | |
 | `ReplicateName` | `Results!*.Value.PeptideResult.ResultFile.Replicate.Name` | The replicate |
 | `FileName` | `Results!*.Value.PeptideResult.ResultFile.FileName` | `.skyr` only: the closed-`.sky` report covers every replicate and names each row's file |
@@ -144,6 +152,7 @@ has none or the mode hides it; for a document with such targets the peak report 
 | `DetectionQValue` | `Results!*.Value.DetectionQValue` | Properties panel |
 | `LibraryDotProduct` | `Results!*.Value.LibraryDotProduct` | Properties panel |
 | `IsotopeDotProduct` | `Results!*.Value.IsotopeDotProduct` | Properties panel |
+| `MoleculeName` | `Peptide.MoleculeName` | Names a target that is not a peptide. Live: only for a document with such targets, outside proteomic mode |
 
 No report asks for ProteinLocator, PeptideLocator or PrecursorLocator: Glimpse builds them from the name
 columns (`MoleculeGroup:/<protein>`, `Molecule:/<protein>/<peptide>`,

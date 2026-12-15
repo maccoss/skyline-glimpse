@@ -20,8 +20,9 @@ One-sentence summary of the release (written at release time).
   before each report and uses that mode's names, and asks again if the mode changes midway. In proteomic
   mode, which hides molecule names and used to fail on `MoleculeName`, a molecule is shown under its precursor
   m/z and the log suggests mixed mode. Small molecule mode loads too, with every target read as a molecule.
-  The peak of a feature Skyline knows only by its m/z is now found as well; before, it was named by m/z but
-  its peak never matched.
+  If the mode is changed after the targets load, each peak is still found, by its precursor m/z. The peak of a
+  feature Skyline knows only by its m/z is now found as well, from a running Skyline and from Open document;
+  before, it was named by m/z but its peak never matched.
 
 ## Performance
 

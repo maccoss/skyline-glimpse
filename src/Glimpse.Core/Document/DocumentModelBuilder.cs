@@ -65,11 +65,14 @@ public static class DocumentModelBuilder
     /// The peak report's columns as Skyline names them in <paramref name="mode"/>. With
     /// <paramref name="molecules"/> (the document has targets that are not peptides) also the molecule name,
     /// where the mode shows it, and the precursor m/z: each such target is found by the name the transition
-    /// report gave it, which is its precursor m/z when it has no molecule name.
+    /// report gave it, which is its precursor m/z when it has no molecule name. The m/z also finds a target
+    /// the transition report named in another mode (see <see cref="ApplyPeaks(DocumentModel, CsvTable, string?, out int)"/>),
+    /// so small molecule mode, which hides every sequence column, always asks for it.
     /// </summary>
     public static string[] PeakColumnsFor(SkylineUiMode mode, bool molecules) =>
-        InMode(PeakColumns, mode, !molecules ? Array.Empty<string>()
-            : mode == SkylineUiMode.Proteomic ? new[] { "PrecursorMz" } : new[] { "MoleculeName", "PrecursorMz" });
+        InMode(PeakColumns, mode, molecules
+            ? mode == SkylineUiMode.Proteomic ? new[] { "PrecursorMz" } : new[] { "MoleculeName", "PrecursorMz" }
+            : mode == SkylineUiMode.SmallMolecules ? new[] { "PrecursorMz" } : Array.Empty<string>());
 
     private static string[] InMode(string[] proteomic, SkylineUiMode mode, string[] extra) => proteomic
         .Where(c => mode != SkylineUiMode.SmallMolecules || !HiddenInSmallMoleculeMode.Contains(c))
@@ -224,6 +227,8 @@ public static class DocumentModelBuilder
         var seenFiles = new Dictionary<string, ResultFileInfo>(StringComparer.OrdinalIgnoreCase);
         // Rows taken to belong to fileName: a precursor given two different peaks is ambiguous.
         var taken = fileName is null ? null : new Dictionary<DocPrecursor, PeakBounds?>();
+        // Built the first time a row's names find nothing (see FindPrecursor).
+        Dictionary<string, DocPrecursor?>? byMz = null;
         foreach (var row in p.Rows)
         {
             var file = fileName ?? CsvTable.Get(row, cFile);
@@ -263,9 +268,10 @@ public static class DocumentModelBuilder
         return taken?.Count(kv => kv.Value is null) ?? 0;
 
         // By locator; else by each name the transition report could have given the target, in the order it
-        // tries them: modified sequence, sequence, molecule name, and for a target with none, its m/z. Trying
-        // them all also finds a molecule whose name the other report could not see (the mode changed between
-        // the two, and proteomic mode hides the name).
+        // tries them: modified sequence, sequence, molecule name, and for a target with none, its m/z.
+        // Else by list, charge, label and precursor m/z: the user can change Skyline's mode between the two
+        // reports, and then they name a target differently (proteomic mode hides a molecule's name; small
+        // molecule mode hides a peptide's sequence and calls it pep_<sequence>), while its m/z is the same.
         DocPrecursor? FindPrecursor(string[] row)
         {
             if (cLoc >= 0)
@@ -283,12 +289,36 @@ public static class DocumentModelBuilder
                 if (name is not null && precursorByKey.TryGetValue(SkylineLocators.Precursor(list, name, label, z), out var found))
                     return found;
             }
-            return null;
+            if (cMz < 0 || !double.IsFinite(CsvTable.GetDouble(row, cMz)))
+                return null;
+            byMz ??= IndexByMz(precursorByKey.Values);
+            return byMz.TryGetValue(MzKey(list, label, z, MzName(row, cMz)), out var byItsMz) ? byItsMz : null;
         }
     }
 
     /// <summary>
-    /// Add the peaks of a peak report to an existing model. Precursors are matched by locator. With
+    /// Precursors by list, label, charge and precursor m/z (as <see cref="MzName"/> writes it). A key two
+    /// precursors share, such as two peptides of one composition in one protein, holds null: the m/z cannot
+    /// say which a peak belongs to, and a peak left out is better than one given to the wrong target.
+    /// </summary>
+    private static Dictionary<string, DocPrecursor?> IndexByMz(IEnumerable<DocPrecursor> precursors)
+    {
+        var index = new Dictionary<string, DocPrecursor?>(StringComparer.Ordinal);
+        foreach (var p in precursors.Distinct())
+        {
+            var key = MzKey(p.Peptide.Protein.Name, p.LabelType, p.Charge,
+                p.Mz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+            index[key] = index.ContainsKey(key) ? null : p;
+        }
+        return index;
+    }
+
+    private static string MzKey(string list, string label, int charge, string mz) => $"{list}\n{label}\n{charge}\n{mz}";
+
+    /// <summary>
+    /// Add the peaks of a peak report to an existing model. Precursors are matched by locator, and when no
+    /// name the report gives matches (Skyline's mode changed since the targets were read), by list, charge,
+    /// label and precursor m/z, if that m/z is one precursor's alone. With
     /// <paramref name="fileName"/>, every row is taken to belong to that file (a report filtered to one
     /// replicate carries no file column). Returns the number of peaks added.
     /// </summary>

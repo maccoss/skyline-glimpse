@@ -182,7 +182,10 @@ public sealed class SkyFileLoaderTests : IDisposable
         Assert.Equal(new[] { "Replicate", "Transition", "Precursor" },
             views.Select(v => ((string)v.Attribute("rowsource")!).Split('.').Last()));
         Assert.Equal(new[] { "Files!*", null, "Results!*" }, views.Select(v => (string?)v.Attribute("sublist")));
-        Assert.Equal(new[] { 3, 13, 13 }, views.Select(v => v.Elements("column").Count()));
+        Assert.Equal(new[] { 3, 13, 14 }, views.Select(v => v.Elements("column").Count()));
+        // The peak report names a target the way the transition report can: by its precursor m/z when it has
+        // no other name. Rooted at Precursor, Skyline heads this column PrecursorMz.
+        Assert.Contains(views[2].Elements("column"), c => (string?)c.Attribute("name") == "Mz");
         Assert.Equal(new[] { "Precursor.Peptide.MoleculeName", "Peptide.MoleculeName" },
             views.Skip(1).Select(v => (string)v.Elements("column").Last().Attribute("name")!));
         var columns = views.SelectMany(v => v.Elements("column")).Select(c => (string)c.Attribute("name")!).ToList();
@@ -190,6 +193,27 @@ public sealed class SkyFileLoaderTests : IDisposable
         Assert.Contains("Precursor.Peptide.ModifiedSequence.MonoisotopicMasses", columns);
         Assert.Contains("Results!*.Value.PeptideResult.ResultFile.FileName", columns);
         Assert.Contains("Results!*.Value.MaxEndTime", columns);
+    }
+
+    /// <summary>A feature Skyline knows only by its m/z, in a closed document: its peak is found by that m/z.</summary>
+    [Fact]
+    public void AClosedDocumentsUnnamedFeatureHasItsPeak()
+    {
+        var skyline = new FakeSkyline();
+        skyline.Reports[SkyFileLoader.TransitionsReport] = """
+            ProteinName,ProteinAccession,ProteinGene,PeptideSequence,PeptideModifiedSequenceMonoisotopicMasses,ModifiedSequenceMonoisotopicMasses,PrecursorCharge,PrecursorMz,IsotopeLabelType,FragmentIon,ProductCharge,ProductMz,MoleculeName
+            Features,,,#N/A,,,1,500.25,light,Ion [400.2/400.2],1,400.2,
+            """;
+        skyline.Reports[SkyFileLoader.PeaksReport] = """
+            ProteinName,PeptideModifiedSequenceMonoisotopicMasses,PrecursorCharge,PrecursorMz,IsotopeLabelType,ReplicateName,FileName,BestRetentionTime,MinStartTime,MaxEndTime,DetectionQValue,LibraryDotProduct,IsotopeDotProduct,MoleculeName
+            Features,,1,500.25,light,rep1,run1.raw,12.5,12.1,12.9,,,,
+            """;
+
+        var doc = SkyFileLoader.Load(Sky(), skyline);
+
+        var feature = Assert.Single(doc.Model.Precursors);
+        Assert.Equal("500.25", feature.Peptide.ModifiedSequence);
+        Assert.Equal(12.9, feature.Peaks["run1.raw"].End);
     }
 
     [Fact]

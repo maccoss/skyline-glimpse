@@ -123,7 +123,8 @@ The columns are in [file-formats.md](file-formats.md#skyline-reports).
   the mode (`GetUiMode`) before each report and asks for `MoleculeListName` rather than `ProteinName` outside
   proteomic mode. If Skyline refuses a column anyway, because the mode was changed in between, Glimpse asks
   again and retries once. In proteomic mode Skyline hides molecule names, so a molecule is shown under its
-  precursor m/z, and the log suggests switching Skyline to mixed mode.
+  precursor m/z, and the log suggests switching Skyline to mixed mode. A mode changed after the targets load
+  renames them in the peak report; each peak is then found by its precursor m/z.
 
 - **Parquet, not CSV.** The transition report takes Skyline 3.5 s as Parquet (5 MB) against 11.9 s as CSV
   (76 MB). The file is named `.parquet`; a Skyline too old to write Parquet writes CSV into it, and Glimpse

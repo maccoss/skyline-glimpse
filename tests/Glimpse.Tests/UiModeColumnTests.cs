@@ -42,6 +42,15 @@ public sealed class UiModeColumnTests
         public string ExportMode { get; set; }
         public string MoleculeName { get; set; } = "feat_1";
         public HashSet<string> AlsoRefused { get; } = new();
+        /// <summary>A document of the peptide alone.</summary>
+        public bool PeptidesOnly { get; init; }
+
+        /// <summary>The user clicks a mode button: Skyline answers and exports in <paramref name="mode"/> from now on.</summary>
+        public void SwitchTo(string mode)
+        {
+            ExportMode = mode;
+            _askedModes.Enqueue(mode);
+        }
 
         public MixedDocumentSkyline(string exportMode, params string?[] askedModes)
         {
@@ -75,7 +84,8 @@ public sealed class UiModeColumnTests
             {
                 ["ProteinName"] = "P1", ["MoleculeListName"] = "P1", ["PeptideSequence"] = "AAK",
                 ["PeptideModifiedSequenceMonoisotopicMasses"] = "AAK", ["ModifiedSequenceMonoisotopicMasses"] = "AAK",
-                ["MoleculeName"] = "C12H24N4O4", ["PrecursorCharge"] = "2", ["PrecursorMz"] = "145.1",
+                // Skyline's name for a peptide seen as a molecule (RefinementSettings.ConvertToSmallMolecule).
+                ["MoleculeName"] = "pep_AAK", ["PrecursorCharge"] = "2", ["PrecursorMz"] = "145.1",
                 ["IsotopeLabelType"] = "light", ["FragmentIon"] = "y1", ["ProductCharge"] = "1", ["ProductMz"] = "147.1",
                 ["ReplicateName"] = "rep1", ["BestRetentionTime"] = "7", ["MinStartTime"] = "6.5", ["MaxEndTime"] = "7.5",
             };
@@ -86,7 +96,7 @@ public sealed class UiModeColumnTests
                 ["IsotopeLabelType"] = "light", ["FragmentIon"] = "Ion [400.2/400.2]", ["ProductCharge"] = "1", ["ProductMz"] = "400.2",
                 ["ReplicateName"] = "rep1", ["BestRetentionTime"] = "12.5", ["MinStartTime"] = "12.1", ["MaxEndTime"] = "12.9",
             };
-            ReportFiles.Write(path, select, new[] { peptide, molecule }
+            ReportFiles.Write(path, select, (PeptidesOnly ? new[] { peptide } : new[] { peptide, molecule })
                 .Select(row => select.Select(c => row.TryGetValue(c, out var v) ? v : "").ToArray()).ToArray());
             return new { file_path = path };
         }
@@ -132,7 +142,7 @@ public sealed class UiModeColumnTests
         Assert.Empty(skyline.Refusals);
         Assert.Equal(new[] { "P1", "Features" }, model.Proteins.Select(p => p.Name));
         // The mode hides peptide sequences, so the peptide is known by its molecule name.
-        Assert.Equal(new[] { "C12H24N4O4", "feat_1" }, model.Peptides.Select(p => p.ModifiedSequence));
+        Assert.Equal(new[] { "pep_AAK", "feat_1" }, model.Peptides.Select(p => p.ModifiedSequence));
         Assert.All(model.Peptides, p => Assert.True(p.IsMolecule));
         Assert.Equal(12.5, model.Precursors[1].Peaks["run1.raw"].Apex);
     }
@@ -164,6 +174,61 @@ public sealed class UiModeColumnTests
         var model = LoadWithPeaks(skyline);
         Assert.Equal("500.25", model.Peptides[1].ModifiedSequence);
         Assert.Equal(12.9, model.Precursors[1].Peaks["run1.raw"].End);
+    }
+
+    /// <summary>
+    /// The user changed the mode after the targets loaded, so the peak report names a target differently
+    /// from the transition report (a molecule's name is hidden in proteomic mode, and small molecule mode
+    /// calls a peptide pep_AAK and hides its sequence). Each peak is still found, by its precursor m/z.
+    /// </summary>
+    [Theory]
+    [InlineData("mixed", "proteomic")]
+    [InlineData("mixed", "small_molecules")]
+    [InlineData("small_molecules", "proteomic")]
+    [InlineData("small_molecules", "mixed")]
+    [InlineData("proteomic", "small_molecules")]
+    [InlineData("proteomic", "mixed")]
+    public void PeaksAreFoundWhenTheModeChangesAfterTheTargetsLoad(string targetsMode, string peaksMode)
+    {
+        using var skyline = new MixedDocumentSkyline(targetsMode);
+        var model = SkylineDocumentLoader.LoadTargets(skyline.Connection, null, Files);
+        skyline.SwitchTo(peaksMode);
+
+        Assert.Equal(2, SkylineDocumentLoader.LoadPeaks(skyline.Connection, model, Files[0]));
+        Assert.Empty(skyline.Refusals);
+        Assert.Equal(7.0, model.Precursors[0].Peaks["run1.raw"].Apex);
+        Assert.Equal(12.5, model.Precursors[1].Peaks["run1.raw"].Apex);
+    }
+
+    /// <summary>Small molecule mode hides every sequence column, so a peptide document's peaks need the m/z too.</summary>
+    [Fact]
+    public void APeptideDocumentsPeaksAreFoundInSmallMoleculeMode()
+    {
+        using var skyline = new MixedDocumentSkyline("proteomic") { PeptidesOnly = true };
+        var model = SkylineDocumentLoader.LoadTargets(skyline.Connection, null, Files);
+        skyline.SwitchTo("small_molecules");
+
+        Assert.Equal(1, SkylineDocumentLoader.LoadPeaks(skyline.Connection, model, Files[0]));
+        Assert.Equal(7.0, Assert.Single(model.Precursors).Peaks["run1.raw"].Apex);
+    }
+
+    /// <summary>
+    /// Two precursors of one list with the same m/z, charge and label (peptides of one composition): the m/z
+    /// cannot say which a peak belongs to, so neither is guessed.
+    /// </summary>
+    [Fact]
+    public void TwoPrecursorsSharingAnMzAreNotGuessedBetween()
+    {
+        var model = DocumentModelBuilder.Build(null, CsvTable.Read(new StringReader(
+            "ProteinName,PeptideSequence,PeptideModifiedSequenceMonoisotopicMasses,PrecursorCharge,PrecursorMz,IsotopeLabelType,FragmentIon,ProductCharge,ProductMz\n"
+            + "P1,AAKL,AAKL,2,201.6347,light,y1,1,132.1019\n"
+            + "P1,ALKA,ALKA,2,201.6347,light,y1,1,90.0550\n")), null);
+        var peaks = CsvTable.Read(new StringReader(
+            "MoleculeListName,PrecursorCharge,IsotopeLabelType,BestRetentionTime,MinStartTime,MaxEndTime,MoleculeName,PrecursorMz\n"
+            + "P1,2,light,7,6.5,7.5,pep_AAKL,201.6347\n"
+            + "P1,2,light,8,7.5,8.5,pep_ALKA,201.6347\n"));
+
+        Assert.Equal(0, DocumentModelBuilder.ApplyPeaks(model, peaks, "run1.raw"));
     }
 
     /// <summary>A Skyline that cannot be asked its mode: the column it refuses says which names to use.</summary>
@@ -259,6 +324,12 @@ public sealed class UiModeColumnTests
             "ReplicateName", "BestRetentionTime", "MinStartTime", "MaxEndTime",
             "DetectionQValue", "LibraryDotProduct", "IsotopeDotProduct", "MoleculeName", "PrecursorMz",
         }, DocumentModelBuilder.PeakColumnsFor(SkylineUiMode.SmallMolecules, molecules: true));
+        Assert.Equal(new[]
+        {
+            "MoleculeListName", "PrecursorCharge", "IsotopeLabelType",
+            "ReplicateName", "BestRetentionTime", "MinStartTime", "MaxEndTime",
+            "DetectionQValue", "LibraryDotProduct", "IsotopeDotProduct", "PrecursorMz",
+        }, DocumentModelBuilder.PeakColumnsFor(SkylineUiMode.SmallMolecules, molecules: false));
     }
 
     /// <summary>A report headed the way a non-proteomic mode heads it, as a closed document's can be.</summary>
