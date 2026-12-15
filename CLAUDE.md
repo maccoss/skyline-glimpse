@@ -23,6 +23,18 @@ signal assignment. See README.md for the feature list and layout.
   `SkylineDocumentLoader.ReadReport`, which falls back to CSV for an older Skyline.
   A closed .sky (Open document...) is read by `SkyFileLoader` driving the installed Skyline headlessly; its
   `.skyr` property paths must give the same column names as `DocumentModelBuilder`'s JSON report columns.
+- **Live report column names depend on Skyline's UI mode**, and a name the mode does not use is refused with
+  "Unknown column" (Skyline's `ColumnResolver` indexes captions in the main window's mode and skips hidden
+  columns). The list is `ProteinName` only in proteomic mode, `MoleculeListName` otherwise; `MoleculeName` is
+  hidden in proteomic mode; small molecule mode hides `ProteinAccession`, `ProteinGene` and every peptide
+  sequence column. Skyline switches itself to mixed mode when it opens a document with both peptides and
+  molecules, which is how `ProteinName` once broke every mixed document. Never add a live report column
+  without checking it in all three modes: build the list with `DocumentModelBuilder.TransitionColumnsFor` /
+  `PeakColumnsFor` and export through `SkylineDocumentLoader.ExportInMode`, which asks `GetUiMode` per report
+  and retries once in the other naming when a column is refused. The mode can change between the transition and
+  peak reports, which then name a target differently, so a peak whose names find nothing is matched by list,
+  charge, label and precursor m/z (`ReadPeaks`' fallback; a shared m/z matches nothing). Keep `PrecursorMz` in
+  the peak report wherever names can disagree, and in the `.skyr` (`Mz`).
 - **Culture.** Never set `InvariantGlobalization=true` (WPF and the Thermo SDK need real cultures).
   Pass `CultureInfo.InvariantCulture` explicitly whenever parsing or formatting data, and request
   reports with culture `"invariant"`.

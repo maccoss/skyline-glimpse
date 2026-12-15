@@ -12,8 +12,10 @@ namespace Glimpse.Core.Document;
 public static class DocumentModelBuilder
 {
     /// <summary>
-    /// The transition report: one row per transition, no results. No locator columns: Skyline computes
-    /// those slowly (see <see cref="SkylineLocators"/>), and they are built from these names instead.
+    /// The transition report, as Skyline names its columns in proteomic mode (see
+    /// <see cref="TransitionColumnsFor"/> for the others): one row per transition, no results. No locator
+    /// columns: Skyline computes those slowly (see <see cref="SkylineLocators"/>), and they are built from
+    /// these names instead.
     /// </summary>
     public static readonly string[] TransitionColumns =
     {
@@ -24,7 +26,8 @@ public static class DocumentModelBuilder
     };
 
     /// <summary>
-    /// The peak report: one row per precursor per replicate, the precursor named by the columns its
+    /// The peak report, as Skyline names its columns in proteomic mode (see <see cref="PeakColumnsFor"/>
+    /// for the others): one row per precursor per replicate, the precursor named by the columns its
     /// locator is built from. No FileName or FilePath: asking for a result-file column makes Skyline build
     /// the report at transition level, with the precursor peak columns pivoted across every replicate -
     /// over 250 times the size, measured on a 17 replicate document. Rows are tied to their file through
@@ -39,22 +42,50 @@ public static class DocumentModelBuilder
     };
 
     /// <summary>
-    /// <see cref="TransitionColumns"/> with the molecule name, for a document holding targets that are not
-    /// peptides (small molecules, or features known only by m/z). Skyline reports those with the sequence
-    /// "#N/A" and no modified sequence, so the name is all that tells two of them apart. Not asked for by
-    /// default on the live path: it costs Skyline about a third more time per row on a peptide document.
+    /// The columns small molecule mode hides (Skyline's <c>[Hidden(InUiMode = UiModes.SMALL_MOLECULES)]</c>),
+    /// and so refuses by name.
     /// </summary>
-    public static readonly string[] MoleculeTransitionColumns = TransitionColumns.Append("MoleculeName").ToArray();
+    private static readonly HashSet<string> HiddenInSmallMoleculeMode = new(StringComparer.Ordinal)
+    {
+        "ProteinAccession", "ProteinGene", "PeptideSequence",
+        "PeptideModifiedSequenceMonoisotopicMasses", "ModifiedSequenceMonoisotopicMasses",
+    };
 
-    /// <summary><see cref="PeakColumns"/> with the molecule name (see <see cref="MoleculeTransitionColumns"/>).</summary>
-    public static readonly string[] MoleculePeakColumns = PeakColumns.Append("MoleculeName").ToArray();
+    /// <summary>
+    /// The transition report's columns as Skyline names them in <paramref name="mode"/> (see
+    /// <see cref="SkylineUiMode"/>). Outside proteomic mode with the molecule name: Skyline reports a target
+    /// that is not a peptide (a small molecule, or a feature known only by m/z) with the sequence "#N/A" and
+    /// no modified sequence, so the name is all that tells two of them apart. Proteomic mode hides it, and
+    /// asking for it there costs Skyline about a third more time per row on a peptide document anyway.
+    /// </summary>
+    public static string[] TransitionColumnsFor(SkylineUiMode mode) =>
+        InMode(TransitionColumns, mode, mode == SkylineUiMode.Proteomic ? Array.Empty<string>() : new[] { "MoleculeName" });
+
+    /// <summary>
+    /// The peak report's columns as Skyline names them in <paramref name="mode"/>. With
+    /// <paramref name="molecules"/> (the document has targets that are not peptides) also the molecule name,
+    /// where the mode shows it, and the precursor m/z: each such target is found by the name the transition
+    /// report gave it, which is its precursor m/z when it has no molecule name. The m/z also finds a target
+    /// the transition report named in another mode (see <see cref="ApplyPeaks(DocumentModel, CsvTable, string?, out int)"/>),
+    /// so small molecule mode, which hides every sequence column, always asks for it.
+    /// </summary>
+    public static string[] PeakColumnsFor(SkylineUiMode mode, bool molecules) =>
+        InMode(PeakColumns, mode, molecules
+            ? mode == SkylineUiMode.Proteomic ? new[] { "PrecursorMz" } : new[] { "MoleculeName", "PrecursorMz" }
+            : mode == SkylineUiMode.SmallMolecules ? new[] { "PrecursorMz" } : Array.Empty<string>());
+
+    private static string[] InMode(string[] proteomic, SkylineUiMode mode, string[] extra) => proteomic
+        .Where(c => mode != SkylineUiMode.SmallMolecules || !HiddenInSmallMoleculeMode.Contains(c))
+        .Select(c => c == "ProteinName" && mode != SkylineUiMode.Proteomic ? "MoleculeListName" : c)
+        .Concat(extra)
+        .ToArray();
 
     /// <summary>What Skyline writes in a cell that has no value, such as a molecule's peptide sequence.</summary>
     private const string NotAvailable = "#N/A";
 
     /// <summary>
     /// True when the transition report has targets that are not peptides but no MoleculeName column to
-    /// name them: ask again with <see cref="MoleculeTransitionColumns"/>.
+    /// name them, as in proteomic mode, which hides it: they are named by their precursor m/z instead.
     /// </summary>
     public static bool NeedsMoleculeNames(CsvTable transitions)
     {
@@ -71,10 +102,18 @@ public static class DocumentModelBuilder
 
     private static string? NameOrNull(string text) => IsSequence(text) ? text : null;
 
+    /// <summary>The list column: Skyline calls it MoleculeListName in every mode but proteomic.</summary>
+    private static int ListColumn(CsvTable t) =>
+        t.Column("ProteinName", "Protein Name", "Protein", "MoleculeListName", "Molecule List Name", "Molecule List");
+
+    /// <summary>The name of a target known only by its precursor m/z, written the same from either report.</summary>
+    private static string MzName(string[] row, int cMz) =>
+        CsvTable.GetDouble(row, cMz).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
     public static DocumentModel Build(string? documentPath, CsvTable transitions, CsvTable? peaks)
     {
         var t = transitions;
-        int cProt = t.Column("ProteinName", "Protein Name", "Protein"),
+        int cProt = ListColumn(t),
             cAcc = t.Column("ProteinAccession", "Protein Accession"),
             cGene = t.Column("ProteinGene", "Protein Gene"),
             cProtLoc = t.Column("ProteinLocator", "Protein Locator"),
@@ -90,7 +129,8 @@ public static class DocumentModelBuilder
             cIonZ = t.Column("ProductCharge", "Product Charge"),
             cIonMz = t.Column("ProductMz", "Product Mz"),
             cMol = MoleculeColumn(t);
-        if (cProt < 0 || cSeq < 0 || cZ < 0 || cMz < 0 || cIonMz < 0)
+        // Small molecule mode has no sequence columns at all; the molecule name then names every target.
+        if (cProt < 0 || (cSeq < 0 && cPepMod < 0 && cMol < 0) || cZ < 0 || cMz < 0 || cIonMz < 0)
             throw new InvalidDataException("The transition report is missing required columns: " + string.Join(", ", t.Header));
 
         var proteins = new List<DocProtein>();
@@ -120,8 +160,7 @@ public static class DocumentModelBuilder
             if (isMolecule)
             {
                 seq = "";
-                pepMod = NameOrNull(CsvTable.Get(row, cMol))
-                    ?? CsvTable.GetDouble(row, cMz).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+                pepMod = NameOrNull(CsvTable.Get(row, cMol)) ?? MzName(row, cMz);
             }
             pepMod ??= seq;
             var pepLoc = NullIfEmpty(CsvTable.Get(row, cPepLoc)) ?? SkylineLocators.Peptide(protName, pepMod);
@@ -164,7 +203,7 @@ public static class DocumentModelBuilder
     private static int ReadPeaks(CsvTable p, Dictionary<string, DocPrecursor> precursorByKey, List<ResultFileInfo> files, string? fileName = null)
     {
         int cLoc = p.Column("PrecursorLocator", "Precursor Locator"),
-            cProt = p.Column("ProteinName", "Protein Name", "Protein"),
+            cProt = ListColumn(p),
             cSeq = p.Column("PeptideSequence", "Peptide Sequence"),
             cPepMod = p.Column("PeptideModifiedSequenceMonoisotopicMasses", "Peptide Modified Sequence Monoisotopic Masses"),
             cZ = p.Column("PrecursorCharge", "Precursor Charge"),
@@ -178,15 +217,18 @@ public static class DocumentModelBuilder
             cQ = p.Column("DetectionQValue", "Detection Q Value"),
             cDotp = p.Column("LibraryDotProduct", "Library Dot Product"),
             cIdotp = p.Column("IsotopeDotProduct", "Isotope Dot Product"),
-            cMol = MoleculeColumn(p);
+            cMol = MoleculeColumn(p),
+            cMz = p.Column("PrecursorMz", "Precursor Mz");
         // A precursor is named by its locator, or by the columns the locator is built from.
-        var named = cLoc >= 0 || (cProt >= 0 && (cPepMod >= 0 || cSeq >= 0) && cZ >= 0);
+        var named = cLoc >= 0 || (cProt >= 0 && (cPepMod >= 0 || cSeq >= 0 || cMol >= 0 || cMz >= 0) && cZ >= 0);
         if (!named || (cFile < 0 && fileName is null))
             return 0;
 
         var seenFiles = new Dictionary<string, ResultFileInfo>(StringComparer.OrdinalIgnoreCase);
         // Rows taken to belong to fileName: a precursor given two different peaks is ambiguous.
         var taken = fileName is null ? null : new Dictionary<DocPrecursor, PeakBounds?>();
+        // Built the first time a row's names find nothing (see FindPrecursor).
+        Dictionary<string, DocPrecursor?>? byMz = null;
         foreach (var row in p.Rows)
         {
             var file = fileName ?? CsvTable.Get(row, cFile);
@@ -198,13 +240,7 @@ public static class DocumentModelBuilder
                 seenFiles.Add(file, info);
                 files.Add(info);
             }
-            var locator = cLoc >= 0
-                ? CsvTable.Get(row, cLoc)
-                : SkylineLocators.Precursor(CsvTable.Get(row, cProt),
-                    NullIfEmpty(CsvTable.Get(row, cPepMod)) ?? NameOrNull(CsvTable.Get(row, cSeq))
-                        ?? NameOrNull(CsvTable.Get(row, cMol)) ?? CsvTable.Get(row, cSeq),
-                    NullIfEmpty(CsvTable.Get(row, cLabel)) ?? "light", CsvTable.GetInt(row, cZ));
-            if (!precursorByKey.TryGetValue(locator, out var precursor))
+            if (FindPrecursor(row) is not { } precursor)
                 continue;
             var bounds = new PeakBounds(
                 CsvTable.GetDouble(row, cApex), CsvTable.GetDouble(row, cStart), CsvTable.GetDouble(row, cEnd),
@@ -230,10 +266,59 @@ public static class DocumentModelBuilder
                 precursor.Peaks[file] = bounds;
         }
         return taken?.Count(kv => kv.Value is null) ?? 0;
+
+        // By locator; else by each name the transition report could have given the target, in the order it
+        // tries them: modified sequence, sequence, molecule name, and for a target with none, its m/z.
+        // Else by list, charge, label and precursor m/z: the user can change Skyline's mode between the two
+        // reports, and then they name a target differently (proteomic mode hides a molecule's name; small
+        // molecule mode hides a peptide's sequence and calls it pep_<sequence>), while its m/z is the same.
+        DocPrecursor? FindPrecursor(string[] row)
+        {
+            if (cLoc >= 0)
+                return precursorByKey.TryGetValue(CsvTable.Get(row, cLoc), out var byLocator) ? byLocator : null;
+            var list = CsvTable.Get(row, cProt);
+            var label = NullIfEmpty(CsvTable.Get(row, cLabel)) ?? "light";
+            var z = CsvTable.GetInt(row, cZ);
+            var names = new[]
+            {
+                NullIfEmpty(CsvTable.Get(row, cPepMod)), NameOrNull(CsvTable.Get(row, cSeq)), NameOrNull(CsvTable.Get(row, cMol)),
+                cMz >= 0 ? MzName(row, cMz) : null, CsvTable.Get(row, cSeq),
+            };
+            foreach (var name in names)
+            {
+                if (name is not null && precursorByKey.TryGetValue(SkylineLocators.Precursor(list, name, label, z), out var found))
+                    return found;
+            }
+            if (cMz < 0 || !double.IsFinite(CsvTable.GetDouble(row, cMz)))
+                return null;
+            byMz ??= IndexByMz(precursorByKey.Values);
+            return byMz.TryGetValue(MzKey(list, label, z, MzName(row, cMz)), out var byItsMz) ? byItsMz : null;
+        }
     }
 
     /// <summary>
-    /// Add the peaks of a peak report to an existing model. Precursors are matched by locator. With
+    /// Precursors by list, label, charge and precursor m/z (as <see cref="MzName"/> writes it). A key two
+    /// precursors share, such as two peptides of one composition in one protein, holds null: the m/z cannot
+    /// say which a peak belongs to, and a peak left out is better than one given to the wrong target.
+    /// </summary>
+    private static Dictionary<string, DocPrecursor?> IndexByMz(IEnumerable<DocPrecursor> precursors)
+    {
+        var index = new Dictionary<string, DocPrecursor?>(StringComparer.Ordinal);
+        foreach (var p in precursors.Distinct())
+        {
+            var key = MzKey(p.Peptide.Protein.Name, p.LabelType, p.Charge,
+                p.Mz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+            index[key] = index.ContainsKey(key) ? null : p;
+        }
+        return index;
+    }
+
+    private static string MzKey(string list, string label, int charge, string mz) => $"{list}\n{label}\n{charge}\n{mz}";
+
+    /// <summary>
+    /// Add the peaks of a peak report to an existing model. Precursors are matched by locator, and when no
+    /// name the report gives matches (Skyline's mode changed since the targets were read), by list, charge,
+    /// label and precursor m/z, if that m/z is one precursor's alone. With
     /// <paramref name="fileName"/>, every row is taken to belong to that file (a report filtered to one
     /// replicate carries no file column). Returns the number of peaks added.
     /// </summary>
