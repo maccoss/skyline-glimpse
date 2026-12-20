@@ -1,7 +1,11 @@
 namespace Glimpse.Features.Msms;
 
 /// <summary>A glycan oxonium ion (singly charged): its m/z and what it is.</summary>
-public sealed record OxoniumIon(double Mz, string Name);
+public sealed record OxoniumIon(double Mz, string Name)
+{
+    /// <summary>True for Hex (163.0601), whose presence lowers GlyCounter's thresholds; by name, so a decoy copy shifted in m/z keeps the credit.</summary>
+    public bool IsHex => Name == "Hex";
+}
 
 /// <summary>
 /// The positive-mode oxonium ions GlyCounter looks for. Values ported from GlyCounter

@@ -566,15 +566,16 @@ ions are clustered by co-elution, from the fragment features Kronik found (Secti
    `FragmentMinScans` spectra. Every flagged spectrum stays flagged: only the regions change.
 
 On that HeLa run, linking spectra that each had enough persistent ions flagged 84,860 spectra; co-elution
-flags 497 in 62 regions. Its MS/MS scans run from 200 to 1500 m/z, so 5 of the 11 ions inside them are needed;
+flags 503 in 87 regions. Its MS/MS scans run from 200 to 1500 m/z, so 5 of the 11 ions inside them are needed;
 when all 17 were counted (8 needed), it flagged 10, in 5 regions in the run's last 12 seconds. Version 26.3.0 (the
 50 most intense peaks, the TIC fraction) flagged 0.
 
-**Chance clusters.** At ± 0.5 m/z (ion trap) these regions are what chance gives: shifting every ion by the same
--5, -3, +3 or +5 Da (decoy ions no glycan gives) forms 46 to 52 clusters of 5 or more co-eluting ions on that run,
-against 41 with the real ions. A clean HexNAc ladder is still worth a look, but on unit-resolution DIA a region
-is a place to look, not evidence of a glycopeptide. On an Astral run of human brain (no enrichment, 15 ppm), the
-real and decoy ions formed no cluster of 5.
+**Chance clusters.** At ± 0.5 m/z (ion trap) these regions are what chance gives: with every ion shifted by the
+same -5, -3, +3 or +5 Da (decoy ions no glycan gives, though peptide fragments hit them as often), the classifier
+finds 76 to 110 regions on that run, against 87 with the real ions. A clean HexNAc ladder is still worth a look,
+but on unit-resolution DIA a region is a place to look, not evidence of a glycopeptide. On an Astral run of human
+brain (no enrichment, 15 ppm), neither the real nor the decoy ions give a region. `OxoniumDecoyScanTests` runs
+this comparison on any file named by `GLIMPSE_GLYCO_RAW`, with GlyCounter's number and with 3 to 6 ions needed.
 
 ### 8.5 Phosphate loss
 
