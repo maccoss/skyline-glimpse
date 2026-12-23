@@ -78,6 +78,14 @@ public static class FigureStyle
         plot.Axes.Right.TickGenerator = new ScottPlot.TickGenerators.NumericAutomatic { LabelFormatter = TickLabel };
     }
 
+    /// <summary>
+    /// Whether a chromatogram shows its legend: when the user <paramref name="wanted"/> it and more than one thing is
+    /// drawn that it names. XICs are named by hovering, not in the legend, and the <paramref name="marker"/> of the
+    /// spectrum shown is not a trace.
+    /// </summary>
+    public static bool ShowsLegend(Plot plot, bool wanted, IPlottable? marker) =>
+        wanted && plot.GetPlottables().Count(p => p is not MultiTracePlottable && !ReferenceEquals(p, marker)) > 1;
+
     /// <summary>Heavy frame and ticks, large text: also used for a heatmap's color bar axis.</summary>
     public static void StyleAxis(IAxis axis)
     {

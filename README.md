@@ -71,6 +71,8 @@ This page shows what Glimpse does. How it does it is in [`docs/`](docs/):
 - **XIC axis.** *Scale XICs separately*, on by default, gives the XICs their own axis on the right:
   a peptide's fragment XIC is often a millionth of an MS1 TIC. Clear it to put every trace on one axis,
   so an XIC shows as the fraction of the TIC it is.
+- **Legend.** With more than one run trace drawn, a legend in the upper right corner names them. Clear
+  *Legend* to see the signal behind it; the zoom stays as it is, and Glimpse remembers the choice.
 - **Click a peptide's trace** to open the spectrum at that point, with that peptide in focus.
 - **The time axis stays on the whole run** while the TIC, base peak or assigned trace is drawn, so
   clicking from protein to protein keeps the view. With the XICs drawn alone, a new selection of up

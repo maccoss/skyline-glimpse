@@ -85,6 +85,9 @@ public sealed record GlimpseSettings
 
     public FigureSettings Figures { get; init; } = FigureSettings.Default;
 
+    /// <summary>The chromatogram names its run traces in a legend (the Legend box above the plot, not the Settings window).</summary>
+    public bool ShowChromatogramLegend { get; init; } = true;
+
     /// <summary>α per instrument model and analyzer, starting from Hsu et al. 2025 (Table 1).</summary>
     public IReadOnlyList<AlphaEntry> IonCalibration { get; init; } = IonCalibrationTable.Published;
 
@@ -214,6 +217,20 @@ public sealed record GlimpseSettings
         var temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
         File.Move(temp, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// Change some of the settings saved at <paramref name="path"/> and keep the rest as the file has them now, so a
+    /// box clicked in one Glimpse window does not undo what another has saved since this one started.
+    /// </summary>
+    /// <returns>False when the file could not be read: it is left alone, for the user to mend.</returns>
+    public static bool Update(string path, Func<GlimpseSettings, GlimpseSettings> change)
+    {
+        var readable = true;
+        var saved = Load(path, _ => readable = false);
+        if (readable)
+            change(saved).Save(path);
+        return readable;
     }
 
     /// <summary>

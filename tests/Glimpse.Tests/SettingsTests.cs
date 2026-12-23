@@ -37,6 +37,7 @@ public sealed class SettingsTests : IDisposable
                 d.StickWidth, d.AssignedStickWidth,
             });
         Assert.True(d.ScaleWithPlotSize);
+        Assert.True(GlimpseSettings.Default.ShowChromatogramLegend);
         Assert.Equal(1, GlimpseSettings.Default.PeptideLikeMs1MinCharge);   // every MS1 charge counts
         Assert.Equal(2, GlimpseSettings.Default.PeptideLikeLabelDecimals);
         Assert.False(GlimpseSettings.Default.ExtendMs1Isotopes);   // the document's isotopes, as Skyline
@@ -58,6 +59,7 @@ public sealed class SettingsTests : IDisposable
         {
             Figures = FigureSettings.Default with { AxisLabelFontSize = 24, TraceWidth = 3.5f, ScaleWithPlotSize = false },
             IonCalibration = new[] { new AlphaEntry("Orbitrap Astral", MassAnalyzer.Astral, 1.4), new AlphaEntry("Stellar", MassAnalyzer.IonTrap, 1.0) },
+            ShowChromatogramLegend = false,
             PeptideLikeMs1MinCharge = 2,
             ExtendMs1Isotopes = true,
             PeptideLikeLabelDecimals = 4,
@@ -82,6 +84,7 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Equal(settings.Figures, loaded.Figures);
         Assert.Equal(settings.IonCalibration, loaded.IonCalibration);
+        Assert.False(loaded.ShowChromatogramLegend);
         Assert.Equal(2, loaded.PeptideLikeMs1MinCharge);
         Assert.True(loaded.ExtendMs1Isotopes);
         Assert.Equal(4, loaded.PeptideLikeLabelDecimals);
@@ -93,6 +96,27 @@ public sealed class SettingsTests : IDisposable
         Assert.Contains("\"IonTrap\"", text);   // analyzers by name, not number
         Assert.Contains("\n  \"Figures\"", text.ReplaceLineEndings("\n"));   // indented, for editing by hand
         Assert.False(System.IO.File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void AnUpdateChangesOnlyItsSettingInTheFile()
+    {
+        // Another Glimpse window saved 3 scans meanwhile: hiding the legend here keeps them.
+        var path = File("settings.json");
+        (GlimpseSettings.Default with { KronikMinScans = 3 }).Save(path);
+        Assert.True(GlimpseSettings.Update(path, s => s with { ShowChromatogramLegend = false }));
+        var loaded = GlimpseSettings.Load(path);
+        Assert.False(loaded.ShowChromatogramLegend);
+        Assert.Equal(3, loaded.KronikMinScans);
+
+        // No file yet: one is made.
+        Assert.True(GlimpseSettings.Update(File("new.json"), s => s with { ShowChromatogramLegend = false }));
+        Assert.False(GlimpseSettings.Load(File("new.json")).ShowChromatogramLegend);
+
+        // A file that cannot be read is not replaced.
+        System.IO.File.WriteAllText(File("broken.json"), "{ not json");
+        Assert.False(GlimpseSettings.Update(File("broken.json"), s => s with { ShowChromatogramLegend = false }));
+        Assert.Equal("{ not json", System.IO.File.ReadAllText(File("broken.json")));
     }
 
     [Fact]
@@ -148,6 +172,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(20f, s.Figures.TraceWidth);
         Assert.Equal(15f, s.Figures.LegendFontSize);    // not in the file: the default
         Assert.True(s.Figures.ScaleWithPlotSize);
+        Assert.True(s.ShowChromatogramLegend);          // a file from before the setting: shown
         Assert.Equal(1, s.PeptideLikeMs1MinCharge);    // not in the file: the default
         Assert.Equal(2, (GlimpseSettings.Default with { PeptideLikeMs1MinCharge = 5 }).Validated().PeptideLikeMs1MinCharge);
         Assert.Equal(1, (GlimpseSettings.Default with { PeptideLikeMs1MinCharge = 0 }).Validated().PeptideLikeMs1MinCharge);

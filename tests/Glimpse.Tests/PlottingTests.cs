@@ -212,6 +212,22 @@ public class HoverAndColorTests
 public class FigureStyleTests
 {
     [Fact]
+    public void TheChromatogramLegendIsShownWhenWantedAndThereIsMoreThanOneTrace()
+    {
+        var plot = new Plot();
+        Assert.False(FigureStyle.ShowsLegend(plot, wanted: true, marker: null));
+        plot.Add.SignalXY(new[] { 0.0, 1 }, new[] { 1.0, 2 });
+        var marker = plot.Add.VerticalLine(0.5);
+        plot.Add.Plottable(new MultiTracePlottable(new List<TraceLine>()));
+        // One trace needs no legend: neither the XICs nor the marker of the spectrum shown count.
+        Assert.False(FigureStyle.ShowsLegend(plot, wanted: true, marker));
+
+        plot.Add.SignalXY(new[] { 0.0, 1 }, new[] { 2.0, 3 });
+        Assert.True(FigureStyle.ShowsLegend(plot, wanted: true, marker));
+        Assert.False(FigureStyle.ShowsLegend(plot, wanted: false, marker));    // the Legend box cleared
+    }
+
+    [Fact]
     public void PlotsAreStyledForFigures()
     {
         var plot = new Plot();

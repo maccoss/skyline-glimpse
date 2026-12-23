@@ -345,8 +345,8 @@ SELECT decode(key) AS key, decode(value) AS value FROM parquet_kv_metadata('run.
 
 ### settings.json
 
-`%LOCALAPPDATA%\SkylineGlimpse\settings.json`, written by *Settings...* when you click OK, read when Glimpse
-starts. Indented JSON with the property names as in the code (`HardklorMaxCharge`, `IonCalibration`, ...),
+`%LOCALAPPDATA%\SkylineGlimpse\settings.json`, written by *Settings...* when you click OK and when you
+click *Legend* above the chromatogram (which changes only its own key), read when Glimpse starts. Indented JSON with the property names as in the code (`HardklorMaxCharge`, `IonCalibration`, ...),
 enums as text (`"Orbitrap"`). Each key and its range is in [parameters.md](parameters.md).
 
 - Missing file: the defaults. Missing keys: their defaults. Values out of range are brought into range;
