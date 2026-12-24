@@ -36,6 +36,7 @@ public partial class MainWindow
         StyleFlagAxis();
         PlotClicks.KeepFromZero(ChromPlot, ChromPlot.Plot.Axes.Left, ChromPlot.Plot.Axes.Right, _flagAxis);
         ChromPlot.MouseMove += OnChromatogramMouseMove;
+        ChromLegendCheck.IsChecked = _glimpseSettings.ShowChromatogramLegend;
     }
 
     /// <summary>
@@ -148,8 +149,8 @@ public partial class MainWindow
         plot.Axes.Right.IsVisible = separateXicAxis;
 
         plot.Axes.Left.Label.Text = IntensityConversion.Label(units);
-        plot.Legend.IsVisible = plot.GetPlottables().Count(p => p is not MultiTracePlottable) > 1;
         plot.Legend.Alignment = Alignment.UpperRight;
+        UpdateChromLegend();
         if (autoscale)
         {
             plot.Axes.AutoScale();
@@ -167,6 +168,29 @@ public partial class MainWindow
         if (_currentScan >= 0)
             MarkChromatogram(_run.Index[_currentScan].RetentionTime);
         ChromPlot.Refresh();
+    }
+
+    private void UpdateChromLegend() =>
+        ChromPlot.Plot.Legend.IsVisible = FigureStyle.ShowsLegend(ChromPlot.Plot, ChromLegendCheck.IsChecked == true, _chromMarker);
+
+    /// <summary>Show or hide the legend alone (the traces are not rebuilt and the zoom is kept), and remember it.</summary>
+    private void OnChromLegendChanged(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+        UpdateChromLegend();
+        ChromPlot.Refresh();
+        var show = ChromLegendCheck.IsChecked == true;
+        _glimpseSettings = _glimpseSettings with { ShowChromatogramLegend = show };
+        try
+        {
+            if (!GlimpseSettings.Update(GlimpseSettings.DefaultPath, s => s with { ShowChromatogramLegend = show }))
+                App.WriteLog("The Legend choice was not saved: settings.json cannot be read");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            App.WriteLog("Could not save the Legend choice: " + ex.Message);
+        }
     }
 
     /// <summary>

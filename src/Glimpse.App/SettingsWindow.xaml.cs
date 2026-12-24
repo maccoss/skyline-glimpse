@@ -168,6 +168,7 @@ public partial class SettingsWindow : Window
         Result = new GlimpseSettings
         {
             Figures = figures,
+            ShowChromatogramLegend = Result.ShowChromatogramLegend,    // the box above the chromatogram
             IonCalibration = entries,
             PeptideLikeMs1MinCharge = PeptideLikeChargeCheck.IsChecked == true ? 2 : 1,
             ExtendMs1Isotopes = ExtendIsotopesCheck.IsChecked == true,

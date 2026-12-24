@@ -178,6 +178,9 @@
                                 <CheckBox x:Name="IntegratedOnlyCheck" Content="Integrated only" IsChecked="True" Margin="8,0,4,0" VerticalAlignment="Center"
                                           Checked="OnViewOptionChanged" Unchecked="OnViewOptionChanged"
                                           ToolTip="Draw each XIC only between Skyline's integration boundaries; clear it to see the minute around each peak too" />
+                                <CheckBox x:Name="ChromLegendCheck" Content="Legend" IsChecked="True" Margin="8,0,4,0" VerticalAlignment="Center"
+                                          Checked="OnChromLegendChanged" Unchecked="OnChromLegendChanged"
+                                          ToolTip="Name the run traces in the plot's upper right corner when there is more than one; clear it to see the signal behind the legend" />
                                 <Button Content="Reset zoom" Margin="12,0,0,0" Padding="6,0" Click="OnResetChromZoom" ToolTip="Show the whole plot again (or double-click or middle-click the plot)" />
                                 <TextBlock x:Name="ChromHoverText" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="Gray" />
                             </WrapPanel>

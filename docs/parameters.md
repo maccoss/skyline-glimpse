@@ -180,7 +180,7 @@ Fixed in code, not settings:
 
 ## View options on the main window
 
-These are not saved: each starts at its default when Glimpse opens. They change what is shown, and some change
+Only *Legend* is saved: the others start at their defaults when Glimpse opens. They change what is shown, and some change
 the numbers.
 
 | Control | Where | Default | Choices | What it changes |
@@ -196,6 +196,7 @@ the numbers.
 | XIC level (the box after XIC) | Chromatogram | MS2 fragments | MS2 fragments, MS1 precursor | The document's fragment transitions, or its precursor isotopes |
 | Scale XICs separately | Chromatogram | on | | On: the XICs get their own axis on the right. Off: they share the TIC's axis |
 | Integrated only | Chromatogram | on | | On: each XIC only between Skyline's integration boundaries in this file, and a summed trace counts each claimed peak once. Off: 1 minute either side of the peak as well, and each distinct precursor is summed once |
+| Legend | Chromatogram | on | | Name the run traces in the plot's upper right corner, when more than one is drawn. Off: nothing covers the signal there. The zoom is kept. Saved at once in `settings.json` as `ShowChromatogramLegend` (true/false) |
 | Level | Heatmap | MS1 | MS1, MS2 | |
 | Value | Heatmap | Intensity | Intensity, Assigned fraction, Peptides per spectrum | Peptides per spectrum switches Level to MS2 and grays MS1 |
 | Log scale | Heatmap | off | | Intensity only. Off: linear, with the brightest 5% of cells saturated |

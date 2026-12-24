@@ -4,6 +4,9 @@ One-sentence summary of the release (written at release time).
 
 ## New Features
 
+- **The chromatogram's legend can be hidden.** It covered part of the plot's upper right corner. Clear
+  *Legend* above the chromatogram to hide it; the zoom is kept, and Glimpse remembers the choice.
+
 ## Bug Fixes
 
 - **Fixed: started from a Skyline release, Glimpse called Skyline "busy" and kept trying for 10 minutes.**
