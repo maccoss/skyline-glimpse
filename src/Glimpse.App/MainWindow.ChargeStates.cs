@@ -12,13 +12,13 @@ namespace Glimpse.App;
 
 /// <summary>
 /// The Charge states tab: the run's persistent peptide-like MS1 features by charge state, as counts or summed
-/// signal, split into those a document peptide explains (the Assigned trace's green) and those it does not
+/// signal, split into those a document peptide explains (the Assigned trace's color) and those it does not
 /// (black, as the spectrum draws them). The counting is <see cref="ChargeStateSummary"/>'s.
 /// </summary>
 public partial class MainWindow
 {
     /// <summary>Features a document peptide explains: the chromatogram's Assigned trace color.</summary>
-    private static readonly Color ChargeAssignedColor = Colors.SeaGreen;
+    private Color ChargeAssignedColor => TraceColors.ToColor(_glimpseSettings.TraceColors.Assigned);
 
     /// <summary>Features no document peptide explains: black, as the spectrum draws their envelopes.</summary>
     private static readonly Color ChargeUnassignedColor = Colors.Black;

@@ -352,7 +352,7 @@ Until a mode is picked, a selection of any size gets *Per peptide*.
 
 ### Combining precursors
 
-**Integrated only** (on by default). Each precursor contributes only its claimed peaks, from scans between its
+**Inside the integration boundaries** (the default; Settings, Chromatogram). Each precursor contributes only its claimed peaks, from scans between its
 own integration boundaries. A trace that combines several precursors takes the union of their claims: each
 claimed peak (identified by scan and position in the scan) is added once. Scans inside a precursor's
 integrated peak where it claimed nothing are zero, so the trace returns to baseline between peaks.
@@ -362,7 +362,7 @@ The union is formed separately for each series of scans: the MS1 scans, or the s
 peptide's 2+ and 3+ in two windows), so they are added on a common time grid rather than scan by scan, which
 would alternate between one window's value and the other's.
 
-**Integrated only off.** Each distinct precursor's whole XIC (its integrated peak plus 1 minute on each side)
+**With the minute around each peak.** Each distinct precursor's whole XIC (its integrated peak plus 1 minute on each side)
 is summed on the time grid. Copies of a shared peptide no longer add up, but two precursors whose windows
 catch the same peak can.
 
@@ -559,7 +559,7 @@ Precursors are listed by explained signal, highest first, then those that matche
 | MS1 | only the monoisotopic peak, with the peptide and charge: `AGYVLHR 2+`, with the label type when it is not light (`ACK heavy 2+`). The other isotopes are colored but not labeled |
 
 Modification masses in labels are rounded to the nearest dalton (`C[+57]`). A peak with more than one match
-shows its first label followed by `*`; with *Duplicates* on it shows every distinct label joined by `/`.
+shows its first label followed by `*`; with every ion of a shared peak shown (Settings, Spectrum), every distinct label joined by `/`.
 
 ### Colors
 
@@ -572,7 +572,7 @@ shows its first label followed by `*`; with *Duplicates* on it shows every disti
 | peptide-like envelope no document peptide explains | black (see [`feature-finding.md`](feature-finding.md)) |
 
 Peptide colors come from a 16-color palette: Tableau 10 without its grey and its pink, then eight darker hues.
-No peptide is drawn grey or black, nor pink or magenta (the color of a glycopeptide's oxonium and glycan Y ions),
+No peptide is drawn grey or black, nor pink or magenta (the default color of a glycopeptide's oxonium and glycan Y ions),
 nor a pale tint, so a label in its color reads on white. A selection of up to 16 peptides takes the palette in
 selection order, so its peptides never share a color. Other peptides take the palette entry given by the FNV-1a
 hash of `protein name/modified sequence` modulo 16, which does not change from run to run.

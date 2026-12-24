@@ -38,10 +38,6 @@ public partial class MainWindow
     /// <summary>A peptide the user picked from an XIC: always annotated and focused in the spectra that follow.</summary>
     private DocPeptide? _forcedPeptide;
 
-    private readonly HashSet<IonType> _labelTypes = new() { IonType.B, IonType.Y };
-    private readonly HashSet<int> _labelCharges = new() { 1, 2 };
-    private bool _labelPrecursor = true;
-
     /// <summary>One row of the legend beside the spectrum.</summary>
     private sealed record LegendRow(PrecursorAnnotation? Annotation, string Text, string Detail, Brush Swatch);
 
@@ -51,7 +47,6 @@ public partial class MainWindow
         SpectrumPlot.MouseMove += OnSpectrumMouseMove;
         PlotClicks.OnReset(SpectrumPlot, ResetSpectrumZoom);
         PlotClicks.KeepFromZero(SpectrumPlot, SpectrumPlot.Plot.Axes.Left);
-        BuildLabelMenus();
     }
 
     private void OnResetSpectrumZoom(object sender, RoutedEventArgs e) => ResetSpectrumZoom();
@@ -67,52 +62,12 @@ public partial class MainWindow
         SpectrumPlot.Refresh();
     }
 
-    private void BuildLabelMenus()
-    {
-        foreach (var type in Fragments.FragmentTypes)
-        {
-            var item = new MenuItem { Header = Fragments.Name(type), IsCheckable = true, IsChecked = _labelTypes.Contains(type), StaysOpenOnClick = true };
-            item.Click += (_, _) =>
-            {
-                if (item.IsChecked)
-                    _labelTypes.Add(type);
-                else
-                    _labelTypes.Remove(type);
-                ReannotateCurrent();
-            };
-            IonTypesMenu.Items.Add(item);
-        }
-        IonTypesMenu.Items.Add(new Separator());
-        var precursor = new MenuItem { Header = "precursor", IsCheckable = true, IsChecked = _labelPrecursor, StaysOpenOnClick = true };
-        precursor.Click += (_, _) =>
-        {
-            _labelPrecursor = precursor.IsChecked;
-            ReannotateCurrent();
-        };
-        IonTypesMenu.Items.Add(precursor);
-
-        for (var z = 1; z <= 4; z++)
-        {
-            var charge = z;
-            var item = new MenuItem { Header = $"{z}+", IsCheckable = true, IsChecked = _labelCharges.Contains(z), StaysOpenOnClick = true };
-            item.Click += (_, _) =>
-            {
-                if (item.IsChecked)
-                    _labelCharges.Add(charge);
-                else
-                    _labelCharges.Remove(charge);
-                ReannotateCurrent();
-            };
-            ChargesMenu.Items.Add(item);
-        }
-    }
-
     private LabelOptions CurrentLabelOptions() => new()
     {
         Source = (LabelSource)Math.Max(0, LabelSourceCombo.SelectedIndex),
-        Types = new HashSet<IonType>(_labelTypes),
-        Charges = new HashSet<int>(_labelCharges),
-        IncludePrecursor = _labelPrecursor,
+        Types = new HashSet<IonType>(_glimpseSettings.LabelIonTypes),
+        Charges = new HashSet<int>(_glimpseSettings.LabelCharges),
+        IncludePrecursor = _glimpseSettings.LabelPrecursor,
         Ms1Extension = Ms1Extension,
     };
 
@@ -229,8 +184,8 @@ public partial class MainWindow
             var colors = new Color?[s.Mz.Length];
             var labels = ShowLabelsCheck.IsChecked == true ? new string?[s.Mz.Length] : null;
             priority = new bool[s.Mz.Length];
-            var duplicates = DuplicatesCheck.IsChecked == true;
-            var showMz = ShowMzCheck.IsChecked == true;
+            var duplicates = _glimpseSettings.LabelDuplicates;
+            var showMz = _glimpseSettings.LabelMz;
             for (var i = 0; i < s.Mz.Length; i++)
             {
                 if (a.ByPeak[i] is not { Count: > 0 } matches)

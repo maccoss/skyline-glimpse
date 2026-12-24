@@ -19,8 +19,9 @@ public partial class MainWindow
 {
     private int _msmsRequest;
 
-    private static readonly Color GlycoColor = Color.FromHex("#B0007A");
-    private static readonly Color PhosphoColor = Color.FromHex("#0F7F8F");
+    /// <summary>One color for a flag's points in the chromatogram and its peaks in the spectrum.</summary>
+    private Color GlycoColor => TraceColors.ToColor(_glimpseSettings.TraceColors.Glyco);
+    private Color PhosphoColor => TraceColors.ToColor(_glimpseSettings.TraceColors.PhosphoLoss);
 
     /// <summary>Names of the scan filters that step through flagged spectra.</summary>
     private const string GlycoFilterName = "Glyco MS/MS", PhosphoFilterName = "-H3PO4 MS/MS";

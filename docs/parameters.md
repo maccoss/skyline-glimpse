@@ -7,8 +7,8 @@ running it from Skyline is in [skyline-tool.md](skyline-tool.md).
 
 ## Where the settings are kept
 
-*Settings...* on the toolbar opens a window with five tabs: Plots, Ion calibration, Document peptides,
-Peptide-like, and Glyco and phospho. OK saves every tab to
+*Settings...* on the toolbar opens a window with seven tabs: Plots, Chromatogram, Spectrum, Ion calibration,
+Document peptides, Peptide-like, and Glyco and phospho. It opens at the tab used last. OK saves every tab to
 
 ```
 %LOCALAPPDATA%\SkylineGlimpse\settings.json
@@ -20,11 +20,15 @@ There is one file per Windows user, shared by every Skyline document and data fi
   naming policy and no `[JsonPropertyName]`). Analyzers are written as text (`"Orbitrap"`, `"Astral"`,
   `"IonTrap"`).
 - **Missing keys** take their defaults. An out-of-range number is brought into range when the file is read
-  (the *Range* columns below).
+  (the *Range* columns below), and a trace color that is not `#RRGGBB` goes back to its default.
 - **An unreadable file** (bad JSON, a word where a number belongs) is not used at all: Glimpse starts with every
   default, copies the file to `settings.json.unreadable`, and says so when its window opens.
 - **Saving** writes `settings.json.tmp` and then replaces `settings.json`, so a crash never leaves half a file.
   If the file cannot be written, the new settings still apply until Glimpse closes.
+- **Several Glimpse windows** share the file. *Settings...* opens with what the file holds at that moment, and OK
+  puts only the settings you changed into it, so one window does not undo what another saved (`SettingsStore`).
+  When both changed the same setting the last OK counts; the calibration table, the ion types and the charges are
+  one setting each. An open window takes up another's changes when you press OK in its own *Settings...*.
 
 A file with only some keys, for example:
 
@@ -46,7 +50,7 @@ The settings ride on different stages, so a change redoes only the stage it belo
 
 | Effect | Settings | What happens after OK |
 |---|---|---|
-| **Redraw** | Plots, Ion calibration, `PeptideLikeMs1MinCharge`, `PeptideLikeLabelDecimals` | Every plot and the open spectrum are drawn again. Nothing is read or searched. |
+| **Redraw** | Plots, Chromatogram, Spectrum, Ion calibration, `PeptideLikeMs1MinCharge` | Every plot and the open spectrum are drawn again. Nothing is read or searched. The zoom is kept, except that `ScaleXicsSeparately` and `XicIntegratedOnly` scale the chromatogram again. |
 | **Classify again** | Glyco and phospho | The MS/MS spectra are classified again from the peaks kept near the oxonium ions and the loss bands when the file was read. The file is not read. |
 | **Measure the document again** | `ExtendMs1Isotopes` | A second pass reads the open file's spectra again to measure the document peptides' signals. The peptide-like search is not redone. |
 | **Search again** | Hardklor and Kronik settings | The search runs while a file is read, so Glimpse asks whether to read the open file again now. *No* keeps the old search for this file; the next file opened uses the new settings. A saved search (`.hk` file) made with other settings is not used: the file is searched again. |
@@ -54,27 +58,63 @@ The settings ride on different stages, so a change redoes only the stage it belo
 ## Plots
 
 Sizes for a plot of 1000 x 400 device-independent pixels. Text is in points, lines in pixels. JSON keys sit
-under `Figures`.
+under `Figures`. The sizes that belong to one plot are on the Chromatogram and Spectrum tabs.
 
 | UI label | JSON key | Type | Default | Range | What it changes |
 |---|---|---|---|---|---|
 | Axis title font size | `Figures.AxisLabelFontSize` | number | `18` | 6 to 48 | Axis titles of every plot |
 | Tick label font size | `Figures.TickLabelFontSize` | number | `16` | 6 to 48 | Numbers on the axes |
 | Legend font size | `Figures.LegendFontSize` | number | `15` | 6 to 48 | Plot legends |
-| Spectrum peak label font size | `Figures.PeakLabelFontSize` | number | `14` | 6 to 48 | Ion and envelope labels in the spectrum |
 | Axis frame thickness | `Figures.FrameWidth` | number | `2` | 0.5 to 20 | The frame around each plot |
 | Major tick length | `Figures.MajorTickLength` | number | `8` | 0.5 to 20 | |
 | Major tick thickness | `Figures.MajorTickWidth` | number | `2` | 0.5 to 20 | |
 | Minor tick length | `Figures.MinorTickLength` | number | `4` | 0.5 to 20 | |
 | Minor tick thickness | `Figures.MinorTickWidth` | number | `1.5` | 0.5 to 20 | |
-| TIC and base peak line width | `Figures.TraceWidth` | number | `2` | 0.5 to 20 | TIC, base peak, Assigned and Peptide-like traces. The Glyco and -H3PO4 points are 4 times this across |
-| XIC line width (a few traces) | `Figures.XicWidth` | number | `2.5` | 0.5 to 20 | XICs when 20 or fewer are drawn. Past 20 traces they are drawn at 3/5 of this (1.5), however many, and always opaque |
-| Spectrum stick width | `Figures.StickWidth` | number | `1.5` | 0.5 to 20 | Spectrum peaks no peptide claims |
-| Assigned peak stick width | `Figures.AssignedStickWidth` | number | `2.5` | 0.5 to 20 | Spectrum peaks a document peptide claims |
 | Grow text and lines with the plot (up to 2.5 times) | `Figures.ScaleWithPlotSize` | true/false | `true` | | A plot larger than 1000 x 400 scales every size above by the square root of its area ratio, from 1 up to 2.5. Off keeps the sizes as set |
 
 The window takes any positive number; the range is applied when OK is pressed (and again when the file is
-read), so a font size of 60 becomes 48 and a line width of 0.1 becomes 0.5. *Restore defaults* puts back the defaults above.
+read), so a font size of 60 becomes 48 and a line width of 0.1 becomes 0.5. *Restore defaults* puts back the
+defaults of the tab it is on; the Chromatogram and Spectrum tabs have their own.
+
+## Chromatogram
+
+| UI label | JSON key | Type | Default | Range | What it changes |
+|---|---|---|---|---|---|
+| Show the legend | `ShowChromatogramLegend` | true/false | `true` | | Name the run traces in the plot's upper right corner, when more than one is drawn. Off: nothing covers the signal there |
+| Scale XICs separately | `ScaleXicsSeparately` | true/false | `true` | | On: the XICs get their own axis on the right. Off: they share the TIC's axis |
+| Draw XICs only inside Skyline's integration boundaries | `XicIntegratedOnly` | true/false | `true` | | On: each XIC only between Skyline's integration boundaries in this file, and a summed trace counts each claimed peak once. Off: 1 minute either side of the peak as well, and each distinct precursor is summed once |
+| **Trace colors** | | | | | |
+| TIC | `TraceColors.Tic` | `#RRGGBB` | `#000000` | | The TIC, also while a file is read |
+| Base peak | `TraceColors.BasePeak` | `#RRGGBB` | `#1F4E9A` | | |
+| Assigned | `TraceColors.Assigned` | `#RRGGBB` | `#2E8B57` | | The Assigned trace, and the document peptides' bars in the Charge states tab |
+| Peptide-like | `TraceColors.PeptideLike` | `#RRGGBB` | `#C05A00` | | The Peptide-like trace. The spectrum's peptide-like envelopes stay black |
+| Glyco | `TraceColors.Glyco` | `#RRGGBB` | `#B0007A` | | The Glyco points and regions, and the oxonium and glycan Y ions in the spectrum |
+| -H3PO4 | `TraceColors.PhosphoLoss` | `#RRGGBB` | `#0F7F8F` | | The -H3PO4 points and regions, and the loss peak in the spectrum |
+| Summed XIC | `TraceColors.SummedXic` | `#RRGGBB` | `#FF8C00` | | The one trace of XIC *Summed* |
+| **Line widths** | | | | | |
+| Run trace line width (TIC, base peak, ...) | `Figures.TraceWidth` | number | `2` | 0.5 to 20 | TIC, base peak, Assigned and Peptide-like traces. The Glyco and -H3PO4 points are 4 times this across |
+| XIC line width (a few traces) | `Figures.XicWidth` | number | `2.5` | 0.5 to 20 | XICs when 20 or fewer are drawn. Past 20 traces they are drawn at 3/5 of this (1.5), however many, and always opaque |
+
+Click a color to pick one in Windows' color dialog, or type its six hexadecimal digits; anything else is refused.
+Behind XICs the run traces are drawn at 60% of their color. XICs per peptide and per protein have no color
+setting: a peptide has the same color in its XIC, the spectrum and the list beside it.
+
+## Spectrum
+
+| UI label | JSON key | Type | Default | Range | What it changes |
+|---|---|---|---|---|---|
+| a, b, c, x, y, z, z•, z' | `LabelIonTypes` | list of `A`, `B`, `C`, `X`, `Y`, `Z`, `ZDot`, `ZPrime` | `["B", "Y"]` | | Fragment types labeled when *Label* is Library ions or All ions |
+| precursor | `LabelPrecursor` | true/false | `true` | | The precursor is labeled too, for the same two |
+| 1+ to 4+ | `LabelCharges` | list of whole numbers | `[1, 2]` | 1 to 4 | Fragment charges labeled for the same two |
+| Add the observed m/z to each label | `LabelMz` | true/false | `false` | | |
+| Show every ion a shared peak matches, not just the first | `LabelDuplicates` | true/false | `false` | | |
+| Decimals of the m/z in peptide-like envelope labels | `PeptideLikeLabelDecimals` | whole number | `2` | 0 to 6 | Decimals in labels such as `542.29 2+` |
+| Peak label font size | `Figures.PeakLabelFontSize` | number | `14` | 6 to 48 | Ion and envelope labels |
+| Stick width | `Figures.StickWidth` | number | `1.5` | 0.5 to 20 | Peaks no peptide claims |
+| Assigned peak stick width | `Figures.AssignedStickWidth` | number | `2.5` | 0.5 to 20 | Peaks a document peptide claims |
+
+An empty `LabelIonTypes` or `LabelCharges` list is kept: no fragment is labeled for Library ions and All ions. In
+a hand-edited file a charge outside 1 to 4 is dropped.
 
 ## Ion calibration
 
@@ -123,8 +163,8 @@ peptide-like search). See [methods.md](methods.md).
 
 ## Peptide-like
 
-The Hardklor and Kronik settings of the peptide-like search ([feature-finding.md](feature-finding.md)), and two
-display options.
+The Hardklor and Kronik settings of the peptide-like search ([feature-finding.md](feature-finding.md)), and which
+MS1 envelopes count.
 
 | UI label | JSON key | Type | Default | Range | What it changes | Cost |
 |---|---|---|---|---|---|---|
@@ -137,8 +177,6 @@ display options.
 | Mass tolerance across scans | `KronikPpmTolerance` | number (ppm) | `10` | 0.1 to 100 | Envelopes in neighboring scans link when their monoisotopic masses are this close, at the same charge | Search again |
 | Missed scans allowed in a row | `KronikGapTolerance` | whole number | `1` | 0 to 5 | A feature continues past this many scans in a row without its envelope | Search again |
 | Fewest scans to be peptide-like | `KronikMinScans` | whole number | `2` | 1 to 20 | An envelope found in fewer scans than this is not peptide-like | Search again |
-| **Display** | | | | | | |
-| Decimals of the m/z in spectrum envelope labels | `PeptideLikeLabelDecimals` | whole number | `2` | 0 to 6 | Decimals in labels such as `542.29 2+` | Redraw |
 
 In the window each number's label ends with its range, for example *Highest charge state (1 to 10)*, and a
 value outside it is refused. A hand-edited file is brought into range when read.
@@ -180,8 +218,8 @@ Fixed in code, not settings:
 
 ## View options on the main window
 
-Only *Legend* is saved: the others start at their defaults when Glimpse opens. They change what is shown, and some change
-the numbers.
+These are not saved: they start at their defaults when Glimpse opens. They change what is shown, and some change
+the numbers. The options that are kept are in *Settings...* ([Chromatogram](#chromatogram), [Spectrum](#spectrum)).
 
 | Control | Where | Default | Choices | What it changes |
 |---|---|---|---|---|
@@ -194,20 +232,13 @@ the numbers.
 | Glyco, -H3PO4 | Chromatogram | off | | A point for each flagged spectrum. Enabled once the spectra are classified |
 | XIC | Chromatogram | Off | Off, Summed, Per protein, Per peptide | While it is Off, or until you pick a mode, a new selection switches it to Per peptide, whatever its size |
 | XIC level (the box after XIC) | Chromatogram | MS2 fragments | MS2 fragments, MS1 precursor | The document's fragment transitions, or its precursor isotopes |
-| Scale XICs separately | Chromatogram | on | | On: the XICs get their own axis on the right. Off: they share the TIC's axis |
-| Integrated only | Chromatogram | on | | On: each XIC only between Skyline's integration boundaries in this file, and a summed trace counts each claimed peak once. Off: 1 minute either side of the peak as well, and each distinct precursor is summed once |
-| Legend | Chromatogram | on | | Name the run traces in the plot's upper right corner, when more than one is drawn. Off: nothing covers the signal there. The zoom is kept. Saved at once in `settings.json` as `ShowChromatogramLegend` (true/false) |
 | Level | Heatmap | MS1 | MS1, MS2 | |
 | Value | Heatmap | Intensity | Intensity, Assigned fraction, Peptides per spectrum | Peptides per spectrum switches Level to MS2 and grays MS1 |
 | Log scale | Heatmap | off | | Intensity only. Off: linear, with the brightest 5% of cells saturated |
 | Value | Charge states | Features | Features, Total signal | Number of persistent MS1 features per charge, or their summed signal in the chosen Units |
 | Stacked | Charge states | on | | Assigned and unassigned stacked in one bar, or side by side |
 | Label | Spectrum | All ions | Document transitions, Library ions, All ions | Which ions are labeled for each peptide |
-| Ion types | Spectrum | b, y, precursor | a, b, c, x, y, z, z•, z', precursor | Types labeled for Library ions and All ions |
-| Charges | Spectrum | 1+, 2+ | 1+ to 4+ | Fragment charges labeled for Library ions and All ions |
 | Labels | Spectrum | on | | Draw peak labels at all |
-| m/z | Spectrum | off | | Add the observed m/z to each label |
-| Duplicates | Spectrum | off | | Show every ion a shared peak matches, not only the first |
 | Peptide-like | Spectrum | on | | Draw the peptide-like envelopes no document peptide explains, in black with their m/z and charge |
 | Follow Skyline | Document panel | on | | Keep the selection in step with Skyline's Targets view. Skyline's selection is polled every 600 ms; a selection made in Glimpse is sent to Skyline when it has 1,000 tree elements or fewer. Grayed without a connected Skyline |
 

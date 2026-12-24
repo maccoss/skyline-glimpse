@@ -58,8 +58,7 @@ public partial class MainWindow
         var hasDocument = _document.Precursors.Count > 0;
         foreach (var control in new Control[]
                  {
-                     AssignedCheck, XicModeCombo, XicLevelCombo, XicSeparateCheck, IntegratedOnlyCheck,
-                     LabelSourceCombo, IonTypesMenu, ChargesMenu, ShowMzCheck, DuplicatesCheck,
+                     AssignedCheck, XicModeCombo, XicLevelCombo, LabelSourceCombo,
                  })
         {
             SetAvailable(control, hasDocument, NeedsDocument);

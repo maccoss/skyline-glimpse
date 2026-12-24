@@ -69,7 +69,7 @@ project gives `Glimpse.Tests` its internals (`InternalsVisibleTo`).
 | `src/Glimpse.Core` | The reader seam's types (`IMsDataSource`, `SpectrumData`, `ScanHeader`), the scan pass (`ScanIndexBuilder`, `IScanObserver`, `ScanIndex`), the document model and its builder, chemistry and tolerances, peptide assignment (`DocumentSignalObserver`, `SpectrumAnnotator`, `SpectrumCandidates`), chromatograms and XICs, heatmaps, ion calibration and unit conversion, the MS/MS peaks kept, the log roll-over | Anything. No UI, no pwiz types, no packages (`Glimpse.Core.csproj`) |
 | `src/Glimpse.Features` | Signal found without the document: the Hardklor port (`Hardklor/`), Kronik linking, `PeptideLikeObserver`, the `.hk` file and where it is kept (`HkFile`, `HkStore`), `ChargeStateSummary`, the MS/MS flags (`Msms/`) | pwiz. Isotope distributions come through `IEnvelopeModel`, which `Glimpse.Pwiz` implements (`Glimpse.Features.csproj` comment) |
 | `src/Glimpse.Library` | `BlibLibrary`: BiblioSpec `.blib` metadata up front, peaks on demand, read-only SQLite connections without pooling | Anything but Core |
-| `src/Glimpse.Plotting` | ScottPlot plottables (`StickPlottable`, `MultiTracePlottable`), `FigureStyle`, `PeptideColors`, and `GlimpseSettings` (the saved settings) | WPF, so tests can render and inspect plots (`Glimpse.Plotting.csproj` comment) |
+| `src/Glimpse.Plotting` | ScottPlot plottables (`StickPlottable`, `MultiTracePlottable`), `FigureStyle`, `PeptideColors`, `TraceColors`, `GlimpseSettings` (the saved settings) and `SettingsStore` (one window's settings and the file it shares with other Glimpse windows) | WPF, so tests can render and inspect plots (`Glimpse.Plotting.csproj` comment) |
 | `src/Glimpse.Pwiz` | `PwizMsDataSource` (the one `IMsDataSource`), `VendorReaders` (registers the Thermo reader once), `PwizEnvelopeModel` (pwiz isotope tables with 13C at 1.084%, Monocle spacing) | Nothing is forbidden here; it is the only project allowed to touch pwiz types |
 | `src/Glimpse.Skyline` | `SkylineConnection` (JSON pipe), `SkylineDocumentLoader` (live reports), `ParquetReport`, `SkyFileLoader` and `SkylineAppRunner` (closed `.sky` through the installed Skyline), `StandaloneShortcut` (Start Menu) | pwiz. It is the only project that compiles the vendored `external/SkylineTool` files. `Nullable` is off project-wide for them; Glimpse's own files there turn it on with `#nullable enable` |
 | `src/Glimpse.App` | The WPF window (`MainWindow` and its partial files), `SettingsWindow`, `App` (log, unhandled-exception handlers), the `tool-inf` manifest | pwiz types. It uses `Glimpse.Pwiz`'s own classes (`PwizMsDataSource`, `PwizEnvelopeModel`), never `Pwiz.*` namespaces |
@@ -417,8 +417,8 @@ skipping a beat when the window is minimized, *Follow Skyline* is off, or a push
 | `MainWindow.Standalone.cs` | Running without Skyline: what is grayed and why, the Start Menu shortcut, *Open document...* for a closed `.sky` |
 
 Beside it: `App.xaml.cs` (launch arguments, the log, handlers for unhandled exceptions on the UI thread, other
-threads and unobserved tasks), `SettingsWindow` (tabs Plots, Ion calibration, Document peptides,
-Peptide-like, Glyco and phospho), `Plotting/PlotClicks.cs` (a click that is not a drag, reset, intensity
+threads and unobserved tasks), `SettingsWindow` (tabs Plots, Chromatogram, Spectrum, Ion
+calibration, Document peptides, Peptide-like, Glyco and phospho), `ColorPicker` (Windows' color dialog), `Plotting/PlotClicks.cs` (a click that is not a drag, reset, intensity
 from zero, and display scaling, shared by the four plots), `Plotting/WpfBrushes.cs` and `PropertyRow.cs`.
 
 ### LoadedRun
@@ -439,9 +439,9 @@ what the pass produced and what is worked out later:
 
 | Change | What happens |
 |---|---|
-| Plot sizes, ion calibration, peptide-like MS1 charge | Redraw (`ApplyFigureSettings`); the charge summary is recounted if its key changed |
-| Units (intensity or ions), scan filter, XIC options, heatmap level | Redraw (`OnViewOptionChanged`); XICs rebuilt from `DocumentSignals` when the request changed |
-| Label options | The current spectrum is read and annotated again |
+| Plot sizes, the Chromatogram and Spectrum tabs, ion calibration, peptide-like MS1 charge | Redraw (`ApplyFigureSettings`); the charge summary is recounted if its key changed |
+| Units (intensity or ions), scan filter, XIC mode and level, heatmap level | Redraw (`OnViewOptionChanged`); XICs rebuilt from `DocumentSignals` when the request changed |
+| Label source, *Labels* | The current spectrum is read and annotated again |
 | Glyco and phospho settings, the document's MS/MS tolerance, the peptide-like search finishing | MS/MS flags and regions reclassified from the kept peaks |
 | *Document peptides* (extend MS1 isotopes), a new document | `DocumentSignalsGate.InputsChanged`, then a document pass over the open file |
 | Hardklor or Kronik settings | Glimpse asks whether to read the file again now; otherwise they apply to the next file opened (`MainWindow.xaml.cs:89-98`) |
@@ -466,7 +466,7 @@ what the pass produced and what is worked out later:
 | What | Where | Notes |
 |---|---|---|
 | Peptide-like search | `run.hk` beside the raw file, else `%LOCALAPPDATA%\SkylineGlimpse\cache\<name>-<16 hex of SHA-256 of the path>.hk` (`HkStore.cs:21-30`) | Parquet, format version 2 (`HkFile.cs:28`). Used only when its stamp matches: the raw file's size and write time, the spectrum count, and the search settings as text (isotope model, Hardklor settings per analyzer, Kronik, the DIA rule, centroiding). An unreadable one is deleted. Schema in [file-formats.md](file-formats.md) |
-| Settings | `%LOCALAPPDATA%\SkylineGlimpse\settings.json` (`GlimpseSettings.DefaultPath`) | Written to `settings.json.tmp` and moved into place. An unreadable file is copied to `settings.json.unreadable` and the defaults are used. Every value is clamped into range on load (`GlimpseSettings.Validated`). See [parameters.md](parameters.md) |
+| Settings | `%LOCALAPPDATA%\SkylineGlimpse\settings.json` (`GlimpseSettings.DefaultPath`) | Written to `settings.json.tmp` and moved into place. `SettingsStore` merges the settings changed in one window into the file as it is then, so open windows do not undo each other's. An unreadable file is copied to `settings.json.unreadable` and the defaults are used. Every value is clamped into range on load (`GlimpseSettings.Validated`). See [parameters.md](parameters.md) |
 | Log | `%LOCALAPPDATA%\SkylineGlimpse\glimpse.log`, or `%TEMP%\glimpse.log` | Appended under a lock, never throws. At start, a log over 5,000,000 bytes becomes `glimpse.old.log`, replacing the previous one (`LogFile.cs:7`). `build/verify-tool.ps1` reads it |
 | Skyline reports | `%TEMP%\SkylineGlimpse\<kind>-<pid>-<guid>.parquet`; a `sky-<pid>-<guid>` folder for a `.sky` | Deleted after reading |
 | Skyline's report list | The user's Skyline settings | Reading a `.sky` adds *Glimpse Files*, *Glimpse Transitions* and *Glimpse Peaks* (`--report-add`). The document is never saved |

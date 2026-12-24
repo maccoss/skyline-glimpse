@@ -36,7 +36,6 @@ public partial class MainWindow
         StyleFlagAxis();
         PlotClicks.KeepFromZero(ChromPlot, ChromPlot.Plot.Axes.Left, ChromPlot.Plot.Axes.Right, _flagAxis);
         ChromPlot.MouseMove += OnChromatogramMouseMove;
-        ChromLegendCheck.IsChecked = _glimpseSettings.ShowChromatogramLegend;
     }
 
     /// <summary>
@@ -111,19 +110,20 @@ public partial class MainWindow
             || (AssignedCheck.IsChecked == true && _run.Signals is not null)
             || (PeptideLikeCheck.IsChecked == true && _run.PeptideLike is not null)
             || ShowsFlagTraces;
-        var separateXicAxis = hasXics && hasRunTraces && XicSeparateCheck.IsChecked == true;
+        var separateXicAxis = hasXics && hasRunTraces && _glimpseSettings.ScaleXicsSeparately;
 
+        var colors = _glimpseSettings.TraceColors;
         if (TicCheck.IsChecked == true)
-            AddTrace(plot, RunChromatogram.Build(_run.Index, RunTraceKind.Tic, filter, units, Calibration), Colors.Black, runAxis, hasXics);
+            AddTrace(plot, RunChromatogram.Build(_run.Index, RunTraceKind.Tic, filter, units, Calibration), TraceColors.ToColor(colors.Tic), runAxis, hasXics);
         if (BpcCheck.IsChecked == true)
-            AddTrace(plot, RunChromatogram.Build(_run.Index, RunTraceKind.BasePeak, filter, units, Calibration), Color.FromHex("#1F4E9A"), runAxis, hasXics);
+            AddTrace(plot, RunChromatogram.Build(_run.Index, RunTraceKind.BasePeak, filter, units, Calibration), TraceColors.ToColor(colors.BasePeak), runAxis, hasXics);
         // Under the assigned trace: peptide-like signal is mostly larger, and would hide it.
         if (PeptideLikeCheck.IsChecked == true && _run.PeptideLike is { } peptideLike)
-            AddTrace(plot, PeptideLikeTrace(peptideLike, filter, units), Color.FromHex("#C05A00"), runAxis, hasXics);
+            AddTrace(plot, PeptideLikeTrace(peptideLike, filter, units), TraceColors.ToColor(colors.PeptideLike), runAxis, hasXics);
         if (AssignedCheck.IsChecked == true && _run.Signals is { } signals)
         {
             // Drawn over the TIC: total and assigned side by side, the gap between them unassigned.
-            AddTrace(plot, AssignedTrace(signals, filter, units), Colors.SeaGreen, runAxis, hasXics);
+            AddTrace(plot, AssignedTrace(signals, filter, units), TraceColors.ToColor(colors.Assigned), runAxis, hasXics);
         }
         var hasOtherRunTraces = TicCheck.IsChecked == true || BpcCheck.IsChecked == true
             || (AssignedCheck.IsChecked == true && _run.Signals is not null)
@@ -150,7 +150,7 @@ public partial class MainWindow
 
         plot.Axes.Left.Label.Text = IntensityConversion.Label(units);
         plot.Legend.Alignment = Alignment.UpperRight;
-        UpdateChromLegend();
+        plot.Legend.IsVisible = FigureStyle.ShowsLegend(plot, _glimpseSettings.ShowChromatogramLegend, _chromMarker);
         if (autoscale)
         {
             plot.Axes.AutoScale();
@@ -170,29 +170,6 @@ public partial class MainWindow
         ChromPlot.Refresh();
     }
 
-    private void UpdateChromLegend() =>
-        ChromPlot.Plot.Legend.IsVisible = FigureStyle.ShowsLegend(ChromPlot.Plot, ChromLegendCheck.IsChecked == true, _chromMarker);
-
-    /// <summary>Show or hide the legend alone (the traces are not rebuilt and the zoom is kept), and remember it.</summary>
-    private void OnChromLegendChanged(object sender, System.Windows.RoutedEventArgs e)
-    {
-        if (!IsLoaded)
-            return;
-        UpdateChromLegend();
-        ChromPlot.Refresh();
-        var show = ChromLegendCheck.IsChecked == true;
-        _glimpseSettings = _glimpseSettings with { ShowChromatogramLegend = show };
-        try
-        {
-            if (!GlimpseSettings.Update(GlimpseSettings.DefaultPath, s => s with { ShowChromatogramLegend = show }))
-                App.WriteLog("The Legend choice was not saved: settings.json cannot be read");
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            App.WriteLog("Could not save the Legend choice: " + ex.Message);
-        }
-    }
-
     /// <summary>
     /// The TIC of the spectra read so far, on the whole run's time axis, while a file is being read.
     /// MS1 when the run has MS1 scans (they arrive within the first cycle), else every scan.
@@ -209,7 +186,7 @@ public partial class MainWindow
         var soFar = preview.SoFar;
         var filter = soFar.IndicesOfLevel(1).Count > 0 ? ScanFilter.Ms1 : ScanFilter.All;
         var tic = RunChromatogram.Build(soFar, RunTraceKind.Tic, filter, Units, CalibrationFor(soFar.Run.InstrumentModel));
-        AddTrace(plot, tic, Colors.Black, plot.Axes.Left, dimmed: false);
+        AddTrace(plot, tic, TraceColors.ToColor(_glimpseSettings.TraceColors.Tic), plot.Axes.Left, dimmed: false);
         plot.Axes.Left.Label.Text = IntensityConversion.Label(Units);
         var top = tic.Count == 0 ? 1 : tic.Values.Where(double.IsFinite).DefaultIfEmpty(1).Max();
         if (double.IsFinite(preview.RtFirst) && preview.RtLast > preview.RtFirst)
@@ -237,7 +214,7 @@ public partial class MainWindow
             return new List<XicTrace>();
         }
         var request = new XicRequest(_run.Index, signals, _selectedPeptides, CurrentXicMode, Ms1: XicLevelCombo.SelectedIndex == 1, units,
-            IntegratedOnly: IntegratedOnlyCheck.IsChecked == true, Calibration: Calibration);
+            IntegratedOnly: _glimpseSettings.XicIntegratedOnly, Calibration: Calibration);
         if (_xicCache.TryGet(request, out var traces))
             return traces;
         if (request.Peptides.Count <= MaxImmediateXicPeptides)
@@ -284,7 +261,7 @@ public partial class MainWindow
         DocPrecursor p => ChargeTint(PeptideColor(p.Peptide), p),
         DocPeptide p => PeptideColor(p),
         DocProtein p => PeptideColors.For(p),
-        _ => Colors.DarkOrange,
+        _ => TraceColors.ToColor(_glimpseSettings.TraceColors.SummedXic),
     };
 
     /// <summary>

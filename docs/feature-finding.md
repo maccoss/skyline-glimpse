@@ -70,7 +70,7 @@ correlation. The conversion is Skyline's: `correlation = cos((1 - idotp) * pi / 
 An idotp of 0.9 gives 0.98769; 0.85 gives 0.97237.
 
 Glimpse's own defaults (Settings, Peptide-like; `src/Glimpse.Plotting/GlimpseSettings.cs`) differ from Skyline's in
-one place: the minimum idotp is **0.85**, not 0.9 (`GlimpseSettings.cs:125`). The highest charge is 7
+one place: the minimum idotp is **0.85**, not 0.9 (`GlimpseSettings.cs:158`). The highest charge is 7
 (`:111`, range 1-10, `:158`) and the depth 2 (`:117`, range 1-10). The idotp is clamped to 0.5-0.99 (`:163`).
 The app applies these three to `HardklorSettings.Default` (`src/Glimpse.App/MainWindow.xaml.cs:392-397`).
 
@@ -362,7 +362,7 @@ counts once (`:401-412`). A scan that was not searched gets NaN and is left out 
 `IntensityConversion.Convert`, like every other trace (see [methods.md](methods.md)).
 
 **MS1 restricted to multiply charged.** Settings, Peptide-like, can restrict MS1 to envelopes of charge 2 or more
-(`PeptideLikeMs1MinCharge`, default 1, clamped to 1-2, `GlimpseSettings.cs:95`, `:226`). Most persistent 1+
+(`PeptideLikeMs1MinCharge`, default 1, clamped to 1-2, `GlimpseSettings.cs:130`, `:264`). Most persistent 1+
 envelopes are contaminants. MS2 envelopes always count at every charge: fragments are mostly 1+ (`:358-359`,
 `:372`).
 
@@ -380,7 +380,7 @@ nearest the base peak m/z, `PeptideLikeEnvelopes.cs:47-48`) has no document anno
 (`src/Glimpse.App/MainWindow.Spectrum.cs:365-372`). Their peaks are black where no peptide colors them, and the
 base peak is labeled with the envelope's monoisotopic m/z and charge, `542.29 2+` (`MainWindow.Spectrum.cs:248-258`).
 The monoisotopic m/z is (*M* + *z* × 1.00727646688) / *z* (`PeptideLikeEnvelopes.cs:39`). The label has 2
-decimals by default, up to 6 (`GlimpseSettings.cs:105`, `:108`). A label is drawn only when no peptide is focused.
+decimals by default, up to 6 (`GlimpseSettings.cs:140`, `:143`). A label is drawn only when no peptide is focused.
 *Peptide-like* above the spectrum (checked by default) turns them off.
 
 ---

@@ -30,7 +30,10 @@ public partial class MainWindow : Window
     /// <summary>The file being opened (waiting for peaks or being read), or null.</summary>
     private string? _openingPath;
 
-    /// <summary>The user's settings: figure sizes and the ion calibration table.</summary>
+    /// <summary>settings.json, shared with every other open Glimpse window.</summary>
+    private readonly SettingsStore _settingsStore;
+
+    /// <summary>The user's settings (the Settings window), as this window uses them.</summary>
     private GlimpseSettings _glimpseSettings;
 
     /// <summary>Why the saved settings could not be read, shown once the window is up; null when they were.</summary>
@@ -38,11 +41,12 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        _glimpseSettings = GlimpseSettings.Load(GlimpseSettings.DefaultPath, problem =>
+        _settingsStore = new SettingsStore(GlimpseSettings.DefaultPath, problem =>
         {
             App.WriteLog(problem);
             _settingsProblem = problem;
         });
+        _glimpseSettings = _settingsStore.Current;
         FigureStyle.Current = _glimpseSettings.Figures;
         InitializeComponent();
         Title = App.ProductTitle;
@@ -66,22 +70,26 @@ public partial class MainWindow : Window
 
     private async void OnSettings(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_glimpseSettings) { Owner = this };
+        // As the file has them now: another Glimpse window may have saved some since this one started.
+        var shown = _settingsStore.Latest();
+        var dialog = new SettingsWindow(shown) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
         var searchBefore = (HardklorSearch, Linking);
         var extendBefore = _glimpseSettings.ExtendMs1Isotopes;
-        _glimpseSettings = dialog.Result;
+        var xicsBefore = (_glimpseSettings.ScaleXicsSeparately, _glimpseSettings.XicIntegratedOnly);
         try
         {
-            _glimpseSettings.Save(GlimpseSettings.DefaultPath);
+            _settingsStore.Apply(shown, dialog.Result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteLog("Could not save settings: " + ex.Message);
             MessageBox.Show(this, "The settings apply now but could not be saved: " + ex.Message, "Glimpse", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        ApplyFigureSettings();
+        _glimpseSettings = _settingsStore.Current;
+        // XICs moved to another axis, or given more of their time, need the plot scaled again; else the zoom is kept.
+        ApplyFigureSettings(rescaleXics: xicsBefore != (_glimpseSettings.ScaleXicsSeparately, _glimpseSettings.XicIntegratedOnly));
         _ = ClassifyMsmsAsync();   // when the Glyco and phospho settings changed
         if (extendBefore != _glimpseSettings.ExtendMs1Isotopes)
             _signalsGate.InputsChanged();   // also for a file still being read: it measures again once read
@@ -105,7 +113,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Restyle every plot with the current settings and draw everything again.</summary>
-    private void ApplyFigureSettings()
+    private void ApplyFigureSettings(bool rescaleXics)
     {
         FigureStyle.Current = _glimpseSettings.Figures;
         StylePlot(ChromPlot.Plot, "Retention time (min)", ChromPlot.Plot.Axes.Left.Label.Text);
@@ -117,7 +125,7 @@ public partial class MainWindow : Window
             PlotClicks.MatchDisplayScale(plot);
         if (_run is null)
             return;
-        RefreshChromatogram(autoscale: false);
+        RefreshChromatogram(autoscale: rescaleXics);
         RefreshHeatmap(autoscale: false);
         RefreshChargeStates();
         ShowRunProperties();

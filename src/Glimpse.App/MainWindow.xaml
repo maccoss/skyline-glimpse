@@ -42,7 +42,7 @@
                               ToolTip="Show or hide the properties panel" />
                 <Separator />
                 <Button Content="Settings..." Click="OnSettings"
-                        ToolTip="Plot sizes, ion calibration (α), document peptides, and the peptide-like and glyco/phospho search settings" />
+                        ToolTip="Plot sizes, chromatogram and spectrum options (legend, trace colors, XIC axis, ions labeled), ion calibration (α), document peptides, and the peptide-like and glyco/phospho search settings" />
                 <Separator />
                 <Button x:Name="ShortcutButton" Content="Add to Start Menu" Click="OnCreateShortcut" />
             </ToolBar>
@@ -172,15 +172,6 @@
                                     <ComboBoxItem Content="MS2 fragments" />
                                     <ComboBoxItem Content="MS1 precursor" />
                                 </ComboBox>
-                                <CheckBox x:Name="XicSeparateCheck" Content="Scale XICs separately" IsChecked="True" Margin="8,0,4,0" VerticalAlignment="Center"
-                                          Checked="OnViewOptionChanged" Unchecked="OnViewOptionChanged"
-                                          ToolTip="Give the XICs their own intensity axis on the right, scaled to the largest XIC; otherwise they share the TIC's axis" />
-                                <CheckBox x:Name="IntegratedOnlyCheck" Content="Integrated only" IsChecked="True" Margin="8,0,4,0" VerticalAlignment="Center"
-                                          Checked="OnViewOptionChanged" Unchecked="OnViewOptionChanged"
-                                          ToolTip="Draw each XIC only between Skyline's integration boundaries; clear it to see the minute around each peak too" />
-                                <CheckBox x:Name="ChromLegendCheck" Content="Legend" IsChecked="True" Margin="8,0,4,0" VerticalAlignment="Center"
-                                          Checked="OnChromLegendChanged" Unchecked="OnChromLegendChanged"
-                                          ToolTip="Name the run traces in the plot's upper right corner when there is more than one; clear it to see the signal behind the legend" />
                                 <Button Content="Reset zoom" Margin="12,0,0,0" Padding="6,0" Click="OnResetChromZoom" ToolTip="Show the whole plot again (or double-click or middle-click the plot)" />
                                 <TextBlock x:Name="ChromHoverText" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="Gray" />
                             </WrapPanel>
@@ -237,22 +228,14 @@
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,2,2,0">
                         <TextBlock Text="Label:" Margin="4,0" VerticalAlignment="Center" />
                         <ComboBox x:Name="LabelSourceCombo" Width="150" SelectedIndex="2" SelectionChanged="OnLabelOptionChanged"
-                                  ToolTip="Which ions to label for each peptide: those in the document, those in its library spectrum, or all of the selected types">
+                                  ToolTip="Which ions to label for each peptide: those in the document, those in its library spectrum, or all of the types and charges chosen in Settings, Spectrum">
                             <ComboBoxItem Content="Document transitions" />
                             <ComboBoxItem Content="Library ions" />
                             <ComboBoxItem Content="All ions" />
                         </ComboBox>
-                        <Menu VerticalAlignment="Center" Margin="6,0" Background="Transparent">
-                            <MenuItem x:Name="IonTypesMenu" Header="Ion types ▾" ToolTip="Fragment types to label (for Library and All ions)" />
-                            <MenuItem x:Name="ChargesMenu" Header="Charges ▾" ToolTip="Fragment charges to label (for Library and All ions)" />
-                        </Menu>
                         <CheckBox x:Name="ShowLabelsCheck" Content="Labels" IsChecked="True" Margin="6,0" VerticalAlignment="Center"
-                                  Checked="OnLabelOptionChanged" Unchecked="OnLabelOptionChanged" />
-                        <CheckBox x:Name="ShowMzCheck" Content="m/z" Margin="6,0" VerticalAlignment="Center"
-                                  Checked="OnLabelOptionChanged" Unchecked="OnLabelOptionChanged" ToolTip="Add the observed m/z to each label" />
-                        <CheckBox x:Name="DuplicatesCheck" Content="Duplicates" Margin="6,0" VerticalAlignment="Center"
                                   Checked="OnLabelOptionChanged" Unchecked="OnLabelOptionChanged"
-                                  ToolTip="Show every ion a shared peak matches, not just the first" />
+                                  ToolTip="Label the peaks. The ion types and charges, the m/z and shared peaks are in Settings, Spectrum" />
                         <CheckBox x:Name="PeptideLikeLabelsCheck" Content="Peptide-like" IsChecked="True" Margin="6,0" VerticalAlignment="Center"
                                   Checked="OnPeptideLikeLabelsChanged" Unchecked="OnPeptideLikeLabelsChanged"
                                   ToolTip="Mark isotope envelopes that persist over several scans but no document peptide explains: their peaks in black, labeled with monoisotopic m/z and charge" />
