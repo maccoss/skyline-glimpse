@@ -61,7 +61,13 @@ public sealed record MsmsFlagSettings
     /// <summary>The Kronik linking of fragment peaks and flagged spectra (the m/z tolerance comes from the classification's).</summary>
     public KronikSettings FragmentLinking => new(0, FragmentGapTolerance, FragmentMinScans);
 
-    public IReadOnlyList<OxoniumIon> Ions => AllOxoniumIons ? OxoniumIons.All : OxoniumIons.Common;
+    /// <summary>
+    /// Tests only: ions to look for in place of GlyCounter's, as decoys (every ion shifted by the same mass, which no
+    /// glycan gives) to count the clusters chance forms. Their peaks must be kept by the scan pass.
+    /// </summary>
+    internal IReadOnlyList<OxoniumIon>? IonsOverride { get; init; }
+
+    public IReadOnlyList<OxoniumIon> Ions => IonsOverride ?? (AllOxoniumIons ? OxoniumIons.All : OxoniumIons.Common);
 }
 
 /// <summary>The oxonium ions found in one spectrum, and whether they make it a likely glycopeptide.</summary>
@@ -372,7 +378,7 @@ public static class MsmsClassifier
             found.Add(ion);
             foundMz.Add(mz[p]);
             if (rank[p] <= depth)
-                hex |= ion.Mz == OxoniumIons.Hex;
+                hex |= ion.IsHex;
             // A peak two ions match (819.2877 and 819.2908 at 15 ppm) is one peak: its signal and its place among
             // the most intense count once.
             if (!counted.Add(p))
@@ -421,7 +427,7 @@ public static class MsmsClassifier
                     (matched ??= new List<int>()).Add(j);
             }
             if (matched is not null)
-                candidates.Add((fi, matched, matched.Any(j => ions[j].Mz == OxoniumIons.Hex)));
+                candidates.Add((fi, matched, matched.Any(j => ions[j].IsHex)));
         }
         if (candidates.Count == 0)
             yield break;

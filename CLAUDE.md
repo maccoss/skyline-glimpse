@@ -95,4 +95,7 @@ Notes follow `release-notes/README.md`: append to `RELEASE_NOTES_next.md` as cha
 - A test that downloads from Panorama carries `[Trait("Category", TestData.PanoramaData)]`, returns early
   when the file is unavailable, and is filtered out in CI (no credentials there).
 - `GLIMPSE_BIG_RAW` (+ optional `GLIMPSE_BIG_RAW_MAX`) times a pass over a real run.
+- `GLIMPSE_GLYCO_RAW` (+ optional `GLIMPSE_GLYCO_ALL=1`) runs `OxoniumDecoyScanTests`: glyco regions with
+  GlyCounter's oxonium ions against decoy sets shifted -5, -3, +3 and +5 Da. Judge any change to the glyco rule
+  with it: on the HeLa Stellar and SEA-AD Astral runs (no enrichment) the real ions do no better than the decoys.
 - `GLIMPSE_TEST_SKY` reads a real .sky with the installed Skyline (`SkyFileLoader`, the Open document path).

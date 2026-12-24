@@ -508,10 +508,12 @@ public sealed class MsmsFlagTests
     }
 
     /// <summary>One window's spectra 0..n-1, each with the given ions at the given intensities (0: absent) and a peptide's fragment at 900.</summary>
-    private static (MsmsPeaks Peaks, ScanHeader[] Headers) Profiles(params (double Mz, double[] Intensity)[] ions)
+    private static (MsmsPeaks Peaks, ScanHeader[] Headers) Profiles(params (double Mz, double[] Intensity)[] ions) => Profiles(Targets, ions);
+
+    private static (MsmsPeaks Peaks, ScanHeader[] Headers) Profiles(MsmsPeakTargets targets, params (double Mz, double[] Intensity)[] ions)
     {
         var n = ions[0].Intensity.Length;
-        return Pass(Enumerable.Range(0, n).Select(k =>
+        return Pass(targets, Enumerable.Range(0, n).Select(k =>
         {
             var present = ions.Where(i => i.Intensity[k] > 0).ToArray();
             return Ms2(k, 500, 525, present.Select(i => i.Mz).Append(900).ToArray(), present.Select(i => i.Intensity[k]).Append(1000).ToArray());
@@ -736,6 +738,35 @@ public sealed class MsmsFlagTests
         // Four are not enough.
         var (four, h4) = Profiles((I204, Peak), (I274, Peak), (I292, Peak), (I366, Peak));
         Assert.Empty(MsmsClassifier.Classify(four, From200(h4), MsmsFlagSettings.Default, Ppm15).Regions);
+    }
+
+    // ---- Decoy ions (the opt-in decoy scan, OxoniumDecoyScanTests) ----
+
+    [Fact]
+    public void DecoyIonsAreLookedForInPlaceOfGlyCounters()
+    {
+        // GlyCounter's 17 common ions shifted by +3 Da: five of them co-eluting, one the shifted Hex (166.0601),
+        // which keeps Hex's credit by name (5 of 17 needed, not 8). The real ions find nothing there.
+        var decoys = OxoniumIons.Common.Select(i => new OxoniumIon(i.Mz + 3, i.Name)).ToArray();
+        var targets = new MsmsPeakTargets(decoys.Select(i => i.Mz), Array.Empty<double>());
+        var (peaks, headers) = Profiles(targets, (129.055, Peak), (141.055, Peak), (147.0655, Peak), (207.0867, Peak), (166.0601, Peak));
+        var settings = MsmsFlagSettings.Default with { IonsOverride = decoys };
+        Assert.Same(decoys, settings.Ions);
+        var region = Assert.Single(MsmsClassifier.Classify(peaks, headers, settings, Ppm15).Regions);
+        Assert.Equal((1, 5, 5), (region.FirstScan, region.LastScan, region.Spectra));
+        Assert.Empty(MsmsClassifier.Classify(peaks, headers, MsmsFlagSettings.Default, Ppm15).Regions);
+
+        // Without the shifted Hex, 8 are needed.
+        var (noHex, h2) = Profiles(targets, (129.055, Peak), (141.055, Peak), (147.0655, Peak), (207.0867, Peak), (171.0655, Peak));
+        Assert.Empty(MsmsClassifier.Classify(noHex, h2, settings, Ppm15).Regions);
+    }
+
+    [Fact]
+    public void HexIsKnownByName()
+    {
+        Assert.True(new OxoniumIon(166.0601, "Hex").IsHex);
+        Assert.False(new OxoniumIon(163.0601, "Hex - H2O").IsHex);
+        Assert.Equal(new[] { 163.0601 }, OxoniumIons.All.Where(i => i.IsHex).Select(i => i.Mz));
     }
 
     // ---- Glycopeptides judged alone (DDA): GlyCounter ----
