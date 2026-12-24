@@ -345,15 +345,16 @@ SELECT decode(key) AS key, decode(value) AS value FROM parquet_kv_metadata('run.
 
 ### settings.json
 
-`%LOCALAPPDATA%\SkylineGlimpse\settings.json`, written by *Settings...* when you click OK and when you
-click *Legend* above the chromatogram (which changes only its own key), read when Glimpse starts. Indented JSON with the property names as in the code (`HardklorMaxCharge`, `IonCalibration`, ...),
-enums as text (`"Orbitrap"`). Each key and its range is in [parameters.md](parameters.md).
+`%LOCALAPPDATA%\SkylineGlimpse\settings.json`, written by *Settings...* when you click OK, read when Glimpse starts. Indented JSON with the property names as in the code (`HardklorMaxCharge`, `IonCalibration`, ...),
+enums as text (`"Orbitrap"`), colors as `"#RRGGBB"`. Each key and its range is in [parameters.md](parameters.md).
 
 - Missing file: the defaults. Missing keys: their defaults. Values out of range are brought into range;
-  calibration rows without an instrument name or with an α that is not positive are dropped.
+  calibration rows without an instrument name or with an α that is not positive are dropped; a trace color that
+  is not `#RRGGBB` takes its default.
 - A file that cannot be read is copied to `settings.json.unreadable` (so the next save does not lose it),
   Glimpse says why, and uses the defaults.
-- It is written to `settings.json.tmp` and renamed.
+- It is written to `settings.json.tmp` and renamed. Only the settings changed in the window go into the file as it
+  is then, so what another open Glimpse window saved is kept.
 
 ### glimpse.log
 

@@ -4,11 +4,22 @@ One-sentence summary of the release (written at release time).
 
 ## New Features
 
+- **Settings has a Chromatogram tab and a Spectrum tab, and Glimpse remembers what is set there.** The less used
+  options above the plots moved into them, so the rows above the plots are shorter: *Scale XICs separately* and
+  *Integrated only* to Chromatogram; ion types, charges, *m/z* and *Duplicates* to Spectrum. They used to go back
+  to their defaults each time Glimpse started. The line widths, peak label size and envelope label decimals that
+  belong to one plot are on its tab too.
+- **The chromatogram's trace colors can be chosen:** TIC, base peak, Assigned, Peptide-like, Glyco, -H3PO4 and the
+  summed XIC (Settings, Chromatogram). Assigned also colors the Charge states tab, and Glyco and -H3PO4 their peaks
+  in the spectrum. An XIC per peptide keeps the color its peptide has in the spectrum.
 - **The chromatogram's legend can be hidden.** It covered part of the plot's upper right corner. Clear
-  *Legend* above the chromatogram to hide it; the zoom is kept, and Glimpse remembers the choice.
+  *Show the legend* in Settings, Chromatogram; the zoom is kept.
 
 ## Bug Fixes
 
+- **Fixed: OK in Settings could undo what another open Glimpse window had saved.** Each window wrote every setting
+  as it was when that window started. *Settings...* now opens with what is saved at that moment, and OK saves only
+  what you changed.
 - **Fixed: started from a Skyline release, Glimpse called Skyline "busy" and kept trying for 10 minutes.**
   Glimpse talks to Skyline over its JSON-RPC interface, which so far only Skyline-daily has. A Skyline
   release launches Glimpse anyway, but never answers, so Glimpse said "Waiting for Skyline (it is busy)..."

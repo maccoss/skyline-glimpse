@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Glimpse.Core.Chemistry;
 using Glimpse.Core.Data;
 
 namespace Glimpse.Plotting;
@@ -76,17 +77,48 @@ public sealed record FigureSettings
 }
 
 /// <summary>
-/// Everything Glimpse keeps between runs: figure sizes, the ion calibration table, the MS1 isotope extension, and the Hardklör, Kronik and MS/MS flag settings. Saved as JSON in
+/// Everything Glimpse keeps between runs: figure sizes, trace colors, the chromatogram and spectrum options, the ion
+/// calibration table, the MS1 isotope extension, and the Hardklör, Kronik and MS/MS flag settings. Saved as JSON in
 /// %LOCALAPPDATA%\SkylineGlimpse\settings.json.
 /// </summary>
 public sealed record GlimpseSettings
 {
+    // Above Default: static members are set in the order they are written, and Default uses these.
+    private static readonly IonType[] DefaultLabelIonTypes = { IonType.B, IonType.Y };
+    private static readonly int[] DefaultLabelCharges = { 1, 2 };
+
     public static GlimpseSettings Default { get; } = new();
 
     public FigureSettings Figures { get; init; } = FigureSettings.Default;
 
-    /// <summary>The chromatogram names its run traces in a legend (the Legend box above the plot, not the Settings window).</summary>
+    public TraceColors TraceColors { get; init; } = TraceColors.Default;
+
+    /// <summary>The chromatogram names its run traces in a legend.</summary>
     public bool ShowChromatogramLegend { get; init; } = true;
+
+    /// <summary>XICs drawn with a run trace get their own intensity axis on the right; else they share the TIC's.</summary>
+    public bool ScaleXicsSeparately { get; init; } = true;
+
+    /// <summary>Each XIC is drawn only between Skyline's integration boundaries; else with the minute around the peak.</summary>
+    public bool XicIntegratedOnly { get; init; } = true;
+
+    /// <summary>Spectrum: the fragment types labeled for Library ions and All ions.</summary>
+    public IReadOnlyList<IonType> LabelIonTypes { get; init; } = DefaultLabelIonTypes;
+
+    /// <summary>Spectrum: the fragment charges labeled for Library ions and All ions.</summary>
+    public IReadOnlyList<int> LabelCharges { get; init; } = DefaultLabelCharges;
+
+    /// <summary>Spectrum: the precursor is labeled too, for Library ions and All ions.</summary>
+    public bool LabelPrecursor { get; init; } = true;
+
+    /// <summary>Spectrum: each label also gives the observed m/z.</summary>
+    public bool LabelMz { get; init; }
+
+    /// <summary>Spectrum: a shared peak's label names every ion it matches, not just the first.</summary>
+    public bool LabelDuplicates { get; init; }
+
+    /// <summary>The highest fragment charge that can be labeled.</summary>
+    public const int MaxLabelCharge = 4;
 
     /// <summary>α per instrument model and analyzer, starting from Hsu et al. 2025 (Table 1).</summary>
     public IReadOnlyList<AlphaEntry> IonCalibration { get; init; } = IonCalibrationTable.Published;
@@ -170,7 +202,7 @@ public sealed record GlimpseSettings
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SkylineGlimpse", "settings.json");
 
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },
@@ -220,26 +252,15 @@ public sealed record GlimpseSettings
     }
 
     /// <summary>
-    /// Change some of the settings saved at <paramref name="path"/> and keep the rest as the file has them now, so a
-    /// box clicked in one Glimpse window does not undo what another has saved since this one started.
-    /// </summary>
-    /// <returns>False when the file could not be read: it is left alone, for the user to mend.</returns>
-    public static bool Update(string path, Func<GlimpseSettings, GlimpseSettings> change)
-    {
-        var readable = true;
-        var saved = Load(path, _ => readable = false);
-        if (readable)
-            change(saved).Save(path);
-        return readable;
-    }
-
-    /// <summary>
     /// These settings in range: figure sizes clamped, and calibration rows without an instrument name or a
     /// positive, finite α dropped. A file without a table (null) gets the published one.
     /// </summary>
     public GlimpseSettings Validated() => this with
     {
         Figures = (Figures ?? FigureSettings.Default).Validated(),
+        TraceColors = (TraceColors ?? TraceColors.Default).Validated(),
+        LabelIonTypes = LabelIonTypes is null ? DefaultLabelIonTypes : Fragments.FragmentTypes.Where(LabelIonTypes.Contains).ToList(),
+        LabelCharges = LabelCharges is null ? DefaultLabelCharges : Enumerable.Range(1, MaxLabelCharge).Where(LabelCharges.Contains).ToList(),
         PeptideLikeMs1MinCharge = Math.Clamp(PeptideLikeMs1MinCharge, 1, 2),
         PeptideLikeLabelDecimals = Math.Clamp(PeptideLikeLabelDecimals, 0, MaxLabelDecimals),
         HardklorMaxCharge = Math.Clamp(HardklorMaxCharge, 1, MaxHardklorCharge),

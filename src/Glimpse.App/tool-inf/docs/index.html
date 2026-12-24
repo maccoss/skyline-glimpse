@@ -144,8 +144,8 @@ pass over a 180,000-spectrum run, measuring every document peptide's signal on t
 <h3>Chromatograms and XICs</h3>
 <p>TIC and base peak over all scans, MS1, MS2, or one DIA isolation window. XICs are drawn per peptide (each
 charge state its own trace, in its peptide's color), one per protein, or as one summed trace, from the
-peptides' MS1 precursor isotopes or their MS2 document transitions. With <em>Integrated only</em> on, the
-default, each XIC is drawn only between Skyline's integration boundaries in this file. Click a trace to open
+peptides' MS1 precursor isotopes or their MS2 document transitions. By default
+each XIC is drawn only between Skyline's integration boundaries in this file. Click a trace to open
 the spectrum at that point with that peptide in focus.</p>
 <figure>
   <img src="images/xic-per-peptide-ms2.png" alt="Per-peptide MS2 XICs of fibrinogen gamma over the MS1 TIC, with an annotated MS2 spectrum below">
@@ -208,7 +208,8 @@ spectrum on screen.</p>
 </ul>
 
 <h2 id="settings">Settings and ion counts</h2>
-<p><em>Settings...</em> holds the plot fonts and line widths, the ion calibration, whether MS1 precursors claim
+<p><em>Settings...</em> holds the plot fonts and line widths, the chromatogram's trace colors, legend and XIC axis, the ions
+labeled in the spectrum, the ion calibration, whether MS1 precursors claim
 isotopes past the ones the document extracts, the peptide-like search (Hardklor and Kronik), and the glyco and
 phospho rules. Settings are saved for the next session.</p>
 <p><strong>Ions or intensity.</strong> Orbitrap and Astral intensities are ion arrival rates. With <em>Units</em>

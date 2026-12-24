@@ -61,18 +61,20 @@ This page shows what Glimpse does. How it does it is in [`docs/`](docs/):
   the higher charges. The XICs
   use the peptides' MS1 precursor isotopes or their MS2 document transitions. Selecting a protein draws
   all of its peptides.
-- **Integrated peaks.** With *Integrated only* on (the default), each XIC is drawn only between
-  Skyline's integration boundaries in this file, so the trace is the peak Skyline integrated. Clear it
-  to see the minute around each peak as well.
+- **Integrated peaks.** By default each XIC is drawn only between
+  Skyline's integration boundaries in this file, so the trace is the peak Skyline integrated. Settings
+  (Chromatogram) can show the minute around each peak as well.
 - **Each signal counted once.** A summed or per-protein XIC adds up the peaks its precursors claimed
   inside their integrated peaks, each peak once. A peptide listed under two proteins, or two precursors
   whose windows catch the same peak, never count the same signal twice, so a summed XIC stays at or
-  below the TIC. With *Integrated only* on, the sum of every peptide's MS1 XIC equals the *Assigned* signal.
-- **XIC axis.** *Scale XICs separately*, on by default, gives the XICs their own axis on the right:
-  a peptide's fragment XIC is often a millionth of an MS1 TIC. Clear it to put every trace on one axis,
+  below the TIC. Inside the integrated peaks, the sum of every peptide's MS1 XIC equals the *Assigned* signal.
+- **XIC axis.** The XICs have their own axis on the right by default: a peptide's fragment XIC is often a
+  millionth of an MS1 TIC. Clear *Scale XICs separately* in Settings (Chromatogram) to put every trace on one axis,
   so an XIC shows as the fraction of the TIC it is.
-- **Legend.** With more than one run trace drawn, a legend in the upper right corner names them. Clear
-  *Legend* to see the signal behind it; the zoom stays as it is, and Glimpse remembers the choice.
+- **Legend.** With more than one run trace drawn, a legend in the upper right corner names them. Hide it in
+  Settings (Chromatogram) to see the signal behind it.
+- **Trace colors.** Settings (Chromatogram) set the colors of the TIC, base peak, Assigned, Peptide-like, Glyco,
+  -H3PO4 and summed XIC traces.
 - **Click a peptide's trace** to open the spectrum at that point, with that peptide in focus.
 - **The time axis stays on the whole run** while the TIC, base peak or assigned trace is drawn, so
   clicking from protein to protein keeps the view. With the XICs drawn alone, a new selection of up
@@ -259,8 +261,8 @@ window). Click any cell to open that spectrum. Three values can be shown:
 - **The legend** lists the peptides in the spectrum with the share of signal each explains. Click one
   to focus it and dim the rest.
 - **Choose what is labeled**, as in Skyline's spectrum graph: the document's transitions, the ions
-  found in the library spectrum, or all ions of the chosen types (a, b, c, x, y, z, z• and z') and charges. You can
-  also show m/z values, or show every ion on a shared peak.
+  found in the library spectrum, or all ions of the chosen types (a, b, c, x, y, z, z• and z') and charges. The
+  types, the charges, m/z values and showing every ion on a shared peak are in Settings (Spectrum).
 - **Step through scans** with the arrow keys.
 
 ![MS2 spectrum zoomed to 180-1050 m/z: b and y ions of several co-isolated peptides, colored by peptide](docs/images/spectrum-ms2-labels.png)
@@ -312,9 +314,12 @@ the whole run or spectrum, with intensity from zero.
 
 *Settings...* on the toolbar opens these tabs, saved in `%LOCALAPPDATA%\SkylineGlimpse\settings.json`:
 
-- **Plots:** font sizes (axis titles, tick labels, legend, spectrum peak labels), the axis frame and
-  tick sizes, and the line widths of the TIC, XICs and spectrum sticks. Text and lines grow with a larger
-  plot unless you turn that off.
+- **Plots:** font sizes (axis titles, tick labels, legend), and the axis frame and tick sizes. Text and lines
+  grow with a larger plot unless you turn that off.
+- **Chromatogram:** the legend, the XICs' own axis and integration boundaries, the color of each run trace, and
+  the line widths.
+- **Spectrum:** the ion types and charges labeled, the m/z and shared ions in the labels, and the sizes of labels
+  and sticks.
 - **Ion calibration:** the α of each instrument's analyzers. An Orbitrap or Astral reports
   `intensity = α x ions / injection time`, with α a fixed property of the analyzer, so ions are
   `intensity x injection time / 1000 / α`. The table starts with the values measured by Hsu et al.,

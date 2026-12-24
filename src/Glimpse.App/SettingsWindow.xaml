@@ -1,31 +1,75 @@
 <Window x:Class="Glimpse.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Glimpse settings" Width="620" Height="640" MinWidth="480" MinHeight="420"
+        Title="Glimpse settings" Width="720" Height="640" MinWidth="480" MinHeight="420"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <DockPanel Margin="10">
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
             <Button Content="OK" Width="80" IsDefault="True" Click="OnOk" />
             <Button Content="Cancel" Width="80" Margin="8,0,0,0" IsCancel="True" />
         </StackPanel>
-        <TabControl>
+        <TabControl x:Name="Tabs">
             <TabItem Header="Plots">
                 <DockPanel Margin="8">
                     <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
-                               Text="Sizes for a plot of about 1000 x 400 at 100% display scaling, in points (text) and pixels (lines). Larger plots grow them when the box below is ticked." />
+                               Text="Sizes for a plot of about 1000 x 400 at 100% display scaling, in points (text) and pixels (lines). The Chromatogram and Spectrum tabs hold the sizes of their own lines and labels. Larger plots grow them when the box below is ticked." />
                     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                         <CheckBox x:Name="ScaleWithSizeCheck" Content="Grow text and lines with the plot (up to 2.5 times)" VerticalAlignment="Center" />
                         <Button Content="Restore defaults" Margin="16,0,0,0" Padding="8,2" Click="OnRestoreFigureDefaults" />
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <Grid x:Name="FigureGrid">
+                        <Grid x:Name="FigureGrid" />
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Chromatogram">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <CheckBox x:Name="LegendCheck" Content="Show the legend"
+                                  ToolTip="Name the run traces in the plot's upper right corner when there is more than one; clear it to see the signal behind the legend" />
+                        <CheckBox x:Name="XicSeparateCheck" Content="Scale XICs separately" Margin="0,6,0,0"
+                                  ToolTip="Give the XICs their own intensity axis on the right, scaled to the largest XIC; otherwise they share the TIC's axis" />
+                        <CheckBox x:Name="IntegratedOnlyCheck" Content="Draw XICs only inside Skyline's integration boundaries" Margin="0,6,0,0"
+                                  ToolTip="Clear it to see the minute around each peak too" />
+                        <TextBlock Text="Trace colors" Margin="0,14,0,4" FontWeight="SemiBold" />
+                        <Grid x:Name="ColorGrid">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="44" />
                                 <ColumnDefinition Width="90" />
                             </Grid.ColumnDefinitions>
                         </Grid>
-                    </ScrollViewer>
-                </DockPanel>
+                        <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" FontStyle="Italic"
+                                   Text="Click a color to pick another, or type it as #RRGGBB. Assigned also colors the document peptides in the Charge states tab, and Glyco and -H3PO4 their peaks in the spectrum. An XIC per peptide or protein keeps its own color, the same as in the spectrum." />
+                        <TextBlock Text="Line widths" Margin="0,14,0,4" FontWeight="SemiBold" />
+                        <Grid x:Name="ChromatogramFigureGrid" />
+                        <Button Content="Restore defaults" Margin="0,14,0,0" Padding="8,2" HorizontalAlignment="Left" Click="OnRestoreChromatogramDefaults"
+                                ToolTip="Put everything on this tab back to Glimpse's defaults" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Spectrum">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <TextBlock Text="Ions labeled for each document peptide" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Margin="0,4,0,4" FontStyle="Italic"
+                                   Text="The types and charges apply when Label above the spectrum is Library ions or All ions." />
+                        <WrapPanel x:Name="IonTypePanel" />
+                        <WrapPanel x:Name="ChargePanel" Margin="0,6,0,0" />
+                        <TextBlock Text="Labels" Margin="0,14,0,4" FontWeight="SemiBold" />
+                        <CheckBox x:Name="LabelMzCheck" Content="Add the observed m/z to each label" />
+                        <CheckBox x:Name="LabelDuplicatesCheck" Content="Show every ion a shared peak matches, not just the first" Margin="0,6,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBlock Text="Decimals of the m/z in peptide-like envelope labels (0 to 6)" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox x:Name="LabelDecimalsBox" Width="50"
+                                     ToolTip="An envelope no document peptide explains is labeled with its monoisotopic m/z, then its charge, for example 542.29 2+" />
+                        </StackPanel>
+                        <TextBlock Text="Sizes" Margin="0,14,0,4" FontWeight="SemiBold" />
+                        <Grid x:Name="SpectrumFigureGrid" />
+                        <Button Content="Restore defaults" Margin="0,14,0,0" Padding="8,2" HorizontalAlignment="Left" Click="OnRestoreSpectrumDefaults"
+                                ToolTip="Put everything on this tab back to Glimpse's defaults" />
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
             <TabItem Header="Ion calibration">
                 <DockPanel Margin="8">
@@ -118,12 +162,6 @@
                         <TextBox Grid.Row="2" Grid.Column="1" x:Name="MinScansBox" Margin="0,3"
                                  ToolTip="An envelope found in fewer scans than this is not peptide-like (Glimpse: 2; Kronik: 3)." />
                     </Grid>
-                    <TextBlock Text="Display" Margin="0,12,0,4" FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
-                        <TextBlock Text="Decimals of the m/z in spectrum envelope labels (0 to 6)" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBox x:Name="LabelDecimalsBox" Width="50"
-                                 ToolTip="An envelope no document peptide explains is labeled with its monoisotopic m/z, then its charge, for example 542.29 2+" />
-                    </StackPanel>
                 </StackPanel>
             </TabItem>
             <TabItem Header="Glyco and phospho">

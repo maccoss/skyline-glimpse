@@ -1,3 +1,4 @@
+using Glimpse.Core.Chemistry;
 using Glimpse.Core.Data;
 using Glimpse.Plotting;
 using Xunit;
@@ -38,6 +39,14 @@ public sealed class SettingsTests : IDisposable
             });
         Assert.True(d.ScaleWithPlotSize);
         Assert.True(GlimpseSettings.Default.ShowChromatogramLegend);
+        // The chromatogram and spectrum as they were before these could be set.
+        Assert.True(GlimpseSettings.Default.ScaleXicsSeparately);
+        Assert.True(GlimpseSettings.Default.XicIntegratedOnly);
+        Assert.Equal(new[] { IonType.B, IonType.Y }, GlimpseSettings.Default.LabelIonTypes);
+        Assert.Equal(new[] { 1, 2 }, GlimpseSettings.Default.LabelCharges);
+        Assert.True(GlimpseSettings.Default.LabelPrecursor);
+        Assert.False(GlimpseSettings.Default.LabelMz);
+        Assert.False(GlimpseSettings.Default.LabelDuplicates);
         Assert.Equal(1, GlimpseSettings.Default.PeptideLikeMs1MinCharge);   // every MS1 charge counts
         Assert.Equal(2, GlimpseSettings.Default.PeptideLikeLabelDecimals);
         Assert.False(GlimpseSettings.Default.ExtendMs1Isotopes);   // the document's isotopes, as Skyline
@@ -59,7 +68,15 @@ public sealed class SettingsTests : IDisposable
         {
             Figures = FigureSettings.Default with { AxisLabelFontSize = 24, TraceWidth = 3.5f, ScaleWithPlotSize = false },
             IonCalibration = new[] { new AlphaEntry("Orbitrap Astral", MassAnalyzer.Astral, 1.4), new AlphaEntry("Stellar", MassAnalyzer.IonTrap, 1.0) },
+            TraceColors = TraceColors.Default with { Tic = "#123456", SummedXic = "#ABCDEF" },
             ShowChromatogramLegend = false,
+            ScaleXicsSeparately = false,
+            XicIntegratedOnly = false,
+            LabelIonTypes = new[] { IonType.C, IonType.ZDot },
+            LabelCharges = new[] { 1, 3 },
+            LabelPrecursor = false,
+            LabelMz = true,
+            LabelDuplicates = true,
             PeptideLikeMs1MinCharge = 2,
             ExtendMs1Isotopes = true,
             PeptideLikeLabelDecimals = 4,
@@ -84,7 +101,11 @@ public sealed class SettingsTests : IDisposable
 
         Assert.Equal(settings.Figures, loaded.Figures);
         Assert.Equal(settings.IonCalibration, loaded.IonCalibration);
-        Assert.False(loaded.ShowChromatogramLegend);
+        Assert.Equal(("#123456", "#1F4E9A", "#ABCDEF"), (loaded.TraceColors.Tic, loaded.TraceColors.BasePeak, loaded.TraceColors.SummedXic));
+        Assert.Equal((false, false, false), (loaded.ShowChromatogramLegend, loaded.ScaleXicsSeparately, loaded.XicIntegratedOnly));
+        Assert.Equal(new[] { IonType.C, IonType.ZDot }, loaded.LabelIonTypes);
+        Assert.Equal(new[] { 1, 3 }, loaded.LabelCharges);
+        Assert.Equal((false, true, true), (loaded.LabelPrecursor, loaded.LabelMz, loaded.LabelDuplicates));
         Assert.Equal(2, loaded.PeptideLikeMs1MinCharge);
         Assert.True(loaded.ExtendMs1Isotopes);
         Assert.Equal(4, loaded.PeptideLikeLabelDecimals);
@@ -94,29 +115,159 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal((3, 0), (loaded.MsmsFragmentMinScans, loaded.MsmsFragmentGapTolerance));
         var text = System.IO.File.ReadAllText(path);
         Assert.Contains("\"IonTrap\"", text);   // analyzers by name, not number
+        Assert.Contains("\"ZDot\"", text);
         Assert.Contains("\n  \"Figures\"", text.ReplaceLineEndings("\n"));   // indented, for editing by hand
         Assert.False(System.IO.File.Exists(path + ".tmp"));
     }
 
     [Fact]
-    public void AnUpdateChangesOnlyItsSettingInTheFile()
+    public void AWindowSavesOnlyWhatWasChangedInIt()
     {
-        // Another Glimpse window saved 3 scans meanwhile: hiding the legend here keeps them.
+        var path = File("settings.json");
+        var a = new SettingsStore(path);
+        var b = new SettingsStore(path);
+
+        // A saves an instrument's α, a color and a font size; B, started before that, hides the legend.
+        a.Apply(a.Current, a.Current with
+        {
+            IonCalibration = new[] { new AlphaEntry("Stellar", MassAnalyzer.IonTrap, 1.5) },
+            TraceColors = a.Current.TraceColors with { Tic = "#123456" },
+            Figures = a.Current.Figures with { LegendFontSize = 20 },
+        });
+        var shown = b.Latest();
+        Assert.Equal("#123456", shown.TraceColors.Tic);      // the dialog shows what A saved
+        Assert.Equal("#000000", b.Current.TraceColors.Tic);  // cancelled, B is as it was
+        b.Apply(shown, shown with { ShowChromatogramLegend = false, TraceColors = shown.TraceColors with { Glyco = "#ABCDEF" } });
+
+        var saved = GlimpseSettings.Load(path);
+        foreach (var s in new[] { saved, b.Current })
+        {
+            Assert.Equal(new[] { new AlphaEntry("Stellar", MassAnalyzer.IonTrap, 1.5) }, s.IonCalibration);
+            Assert.Equal(("#123456", "#ABCDEF"), (s.TraceColors.Tic, s.TraceColors.Glyco));
+            Assert.Equal(20f, s.Figures.LegendFontSize);
+            Assert.False(s.ShowChromatogramLegend);
+        }
+    }
+
+    [Fact]
+    public void SettingsSavedWhileTheDialogWasOpenAreKept()
+    {
+        var path = File("settings.json");
+        var a = new SettingsStore(path);
+        var b = new SettingsStore(path);
+        var shownInB = b.Latest();
+        a.Apply(a.Current, a.Current with { KronikMinScans = 3, LabelCharges = new[] { 1 } });
+        b.Apply(shownInB, shownInB with { LabelCharges = new[] { 1, 2, 3 } });
+
+        var saved = GlimpseSettings.Load(path);
+        Assert.Equal(3, saved.KronikMinScans);
+        Assert.Equal(new[] { 1, 2, 3 }, saved.LabelCharges);    // changed in both: the last saved
+
+        // Changed back to the default is a change too.
+        var shownInA = a.Latest();
+        a.Apply(shownInA, shownInA with { KronikMinScans = 2 });
+        Assert.Equal(2, GlimpseSettings.Load(path).KronikMinScans);
+        Assert.Equal(new[] { 1, 2, 3 }, a.Current.LabelCharges);
+    }
+
+    [Fact]
+    public void SettingsThatCouldNotBeSavedAreUsedAndSavedNextTime()
+    {
+        var path = File("settings.json");
+        var store = new SettingsStore(path);
+        Directory.CreateDirectory(path + ".tmp");    // in the way of the temporary file
+        Assert.ThrowsAny<Exception>(() => store.Apply(store.Current, store.Current with { KronikMinScans = 3 }));
+        Assert.Equal(3, store.Current.KronikMinScans);
+        Assert.False(System.IO.File.Exists(path));
+
+        Directory.Delete(path + ".tmp");
+        var shown = store.Latest();
+        Assert.Equal(3, shown.KronikMinScans);
+        store.Apply(shown, shown with { ShowChromatogramLegend = false });
+        var saved = GlimpseSettings.Load(path);
+        Assert.Equal((3, false), (saved.KronikMinScans, saved.ShowChromatogramLegend));
+    }
+
+    [Fact]
+    public void AFileBrokenOrDeletedMeanwhileDoesNotResetTheWindow()
+    {
         var path = File("settings.json");
         (GlimpseSettings.Default with { KronikMinScans = 3 }).Save(path);
-        Assert.True(GlimpseSettings.Update(path, s => s with { ShowChromatogramLegend = false }));
-        var loaded = GlimpseSettings.Load(path);
-        Assert.False(loaded.ShowChromatogramLegend);
-        Assert.Equal(3, loaded.KronikMinScans);
+        var problems = new List<string>();
+        var store = new SettingsStore(path, problems.Add);
+        Assert.Empty(problems);
 
-        // No file yet: one is made.
-        Assert.True(GlimpseSettings.Update(File("new.json"), s => s with { ShowChromatogramLegend = false }));
-        Assert.False(GlimpseSettings.Load(File("new.json")).ShowChromatogramLegend);
+        System.IO.File.WriteAllText(path, "{ not json");
+        Assert.Equal(3, store.Latest().KronikMinScans);
+        Assert.Single(problems);
+        System.IO.File.Delete(path);
+        Assert.Equal(3, store.Latest().KronikMinScans);
+        Assert.Single(problems);
 
-        // A file that cannot be read is not replaced.
-        System.IO.File.WriteAllText(File("broken.json"), "{ not json");
-        Assert.False(GlimpseSettings.Update(File("broken.json"), s => s with { ShowChromatogramLegend = false }));
-        Assert.Equal("{ not json", System.IO.File.ReadAllText(File("broken.json")));
+        store.Apply(store.Current, store.Current with { ShowChromatogramLegend = false });
+        var saved = GlimpseSettings.Load(path);
+        Assert.Equal((3, false), (saved.KronikMinScans, saved.ShowChromatogramLegend));
+    }
+
+    [Fact]
+    public void TheDefaultTraceColorsAreTheOnesTheyAlwaysHad()
+    {
+        var d = TraceColors.Default;
+        Assert.Equal(new[] { "#000000", "#1F4E9A", "#2E8B57", "#C05A00", "#B0007A", "#0F7F8F", "#FF8C00" },
+            new[] { d.Tic, d.BasePeak, d.Assigned, d.PeptideLike, d.Glyco, d.PhosphoLoss, d.SummedXic });
+        // ScottPlot's named colors, which the assigned trace and the summed XIC were drawn in.
+        Assert.Equal(ScottPlot.Colors.SeaGreen, TraceColors.ToColor(d.Assigned));
+        Assert.Equal(ScottPlot.Colors.DarkOrange, TraceColors.ToColor(d.SummedXic));
+        Assert.Equal(d, GlimpseSettings.Default.TraceColors);
+    }
+
+    [Theory]
+    [InlineData("#1f4e9a", "#1F4E9A")]
+    [InlineData(" 1F4E9A ", "#1F4E9A")]
+    [InlineData("#1F4E9", null)]
+    [InlineData("#1F4E9A0", null)]
+    [InlineData("#1F4E9G", null)]
+    [InlineData("##1F4E9", null)]
+    [InlineData("red", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void AColorIsSixHexDigits(string? text, string? expected) => Assert.Equal(expected, TraceColors.Normalize(text));
+
+    [Fact]
+    public void AColorTextGivesItsRedGreenAndBlue()
+    {
+        var c = TraceColors.ToColor("#1F4E9A");
+        Assert.Equal((0x1F, 0x4E, 0x9A, 0xFF), ((int)c.R, (int)c.G, (int)c.B, (int)c.A));
+        c = TraceColors.ToColor("not a color");
+        Assert.Equal((0, 0, 0, 0xFF), ((int)c.R, (int)c.G, (int)c.B, (int)c.A));
+    }
+
+    [Fact]
+    public void AHandEditedColorOrLabelChoiceIsMended()
+    {
+        System.IO.File.WriteAllText(File("colors.json"), """
+            {
+              "TraceColors": { "Tic": "00ff7f", "BasePeak": "blue", "Assigned": null, "PeptideLike": "#12", "Glyco": "", "PhosphoLoss": "?", "SummedXic": "#GGGGGG" },
+              "LabelIonTypes": [ "Y", "Precursor", "A", "Y" ],
+              "LabelCharges": [ 9, 3, 0, 1, 3 ]
+            }
+            """);
+        var s = GlimpseSettings.Load(File("colors.json"));
+        Assert.Equal(TraceColors.Default with { Tic = "#00FF7F" }, s.TraceColors);
+        Assert.Equal(new[] { IonType.A, IonType.Y }, s.LabelIonTypes);     // the precursor has its own setting
+        Assert.Equal(new[] { 1, 3 }, s.LabelCharges);
+        Assert.Equal(new[] { 1, 2, 3, 4 }, (GlimpseSettings.Default with { LabelCharges = new[] { 5, 4, 3, 2, 1 } }).Validated().LabelCharges);
+
+        // Nothing chosen is a choice; no list is not.
+        System.IO.File.WriteAllText(File("empty.json"), """{ "LabelIonTypes": [], "LabelCharges": [] }""");
+        s = GlimpseSettings.Load(File("empty.json"));
+        Assert.Empty(s.LabelIonTypes);
+        Assert.Empty(s.LabelCharges);
+        System.IO.File.WriteAllText(File("nulls.json"), """{ "TraceColors": null, "LabelIonTypes": null, "LabelCharges": null }""");
+        s = GlimpseSettings.Load(File("nulls.json"));
+        Assert.Equal(TraceColors.Default, s.TraceColors);
+        Assert.Equal(new[] { IonType.B, IonType.Y }, s.LabelIonTypes);
+        Assert.Equal(new[] { 1, 2 }, s.LabelCharges);
     }
 
     [Fact]
@@ -172,7 +323,12 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(20f, s.Figures.TraceWidth);
         Assert.Equal(15f, s.Figures.LegendFontSize);    // not in the file: the default
         Assert.True(s.Figures.ScaleWithPlotSize);
-        Assert.True(s.ShowChromatogramLegend);          // a file from before the setting: shown
+        // A file from before these settings: the plots as they were.
+        Assert.Equal((true, true, true), (s.ShowChromatogramLegend, s.ScaleXicsSeparately, s.XicIntegratedOnly));
+        Assert.Equal(TraceColors.Default, s.TraceColors);
+        Assert.Equal(new[] { IonType.B, IonType.Y }, s.LabelIonTypes);
+        Assert.Equal(new[] { 1, 2 }, s.LabelCharges);
+        Assert.Equal((true, false, false), (s.LabelPrecursor, s.LabelMz, s.LabelDuplicates));
         Assert.Equal(1, s.PeptideLikeMs1MinCharge);    // not in the file: the default
         Assert.Equal(2, (GlimpseSettings.Default with { PeptideLikeMs1MinCharge = 5 }).Validated().PeptideLikeMs1MinCharge);
         Assert.Equal(1, (GlimpseSettings.Default with { PeptideLikeMs1MinCharge = 0 }).Validated().PeptideLikeMs1MinCharge);

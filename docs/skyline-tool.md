@@ -209,8 +209,8 @@ What Glimpse does with its arguments:
 
 An advertised Skyline may have closed since it wrote its file, so Glimpse tries it once and does not wait.
 
-Without a document these are grayed, and their tooltip says why: *Assigned*, the XIC mode and level, *Scale
-XICs separately*, *Integrated only*, the label source, *Ion types*, *Charges*, *m/z* and *Duplicates*.
+Without a document these are grayed, and their tooltip says why: *Assigned*, the XIC mode and level, and
+the label source.
 *Follow Skyline* is grayed whenever Glimpse is not connected to a Skyline (standalone, or once it has read a
 `.sky`). The TIC, base peak, heatmaps, spectra,
 Peptide-like, Glyco, -H3PO4 and Charge states work on a data file alone.
